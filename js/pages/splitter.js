@@ -246,10 +246,11 @@ function editorView(billId) {
   const dateInput = h('input', { type: 'date', value: bill.bill_date || '', 'aria-label': 'Date' });
   dateInput.addEventListener('change', () => save({ bill_date: dateInput.value || null }));
   const payerOptions = store.allTravelers().filter((t) => !t.archived || t.id === bill.paid_by);
+  // A bill always has a payer. The blank choice only shows on an old bill that has none, so it can be fixed.
   const payer = h('select', { 'aria-label': 'Paid by', value: bill.paid_by || '' },
-    h('option', { value: '' }, 'Choose who paid'),
+    bill.paid_by ? null : h('option', { value: '' }, 'Choose who paid'),
     payerOptions.map((t) => h('option', { value: t.id }, t.name)));
-  payer.addEventListener('change', () => save({ paid_by: payer.value || null }));
+  payer.addEventListener('change', () => { if (payer.value) save({ paid_by: payer.value }); });
 
   // read the items at click time: a price typed a moment ago may not have been redrawn yet
   const tipPct = (pct) => h('button', {
