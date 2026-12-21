@@ -45,7 +45,8 @@ function listView() {
   return h('div', null,
     h('div', { class: 'page-head' },
       h('h1', null, 'Splitter'),
-      h('button', { class: 'btn primary', onClick: newBill }, icon('plus'), 'New bill')),
+      h('button', { class: 'btn primary', onClick: quickSplit }, icon('plus'), 'Quick split'),
+      h('button', { class: 'btn', onClick: newBill }, 'Itemised bill')),
     h('div', { class: 'stack' },
       store.activeTravelers().length < 2
         ? h('div', { class: 'banner' }, 'Add at least two travelers on the ', h('a', { href: tripPath(store.state.tripId, 'setup') }, 'Trip page'), ' to split bills.')
@@ -79,7 +80,7 @@ function listView() {
         h('div', { class: 'section-head' }, h('h2', null, 'Bills')),
         bills.length
           ? h('div', { class: 'list' }, bills.map((b) => billRow(b, itemsMap[b.id] || [], order, cur)))
-          : h('div', { class: 'empty' }, 'No bills yet. Add one for a meal, a taxi or anything bought together.'))));
+          : h('div', { class: 'empty' }, 'No bills yet. Use Quick split for one amount shared equally, or Itemised bill when people had different things.'))));
 }
 
 // Your own position, shown first when this device has picked a traveler.
@@ -128,6 +129,49 @@ function newBill() {
     onSubmit: (v) => {
       const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
       editing = row.id;
+    },
+  });
+}
+
+// One amount shared equally. Saved as an ordinary bill with a single item, so it can be
+// opened later and turned into an itemised bill.
+function quickSplit() {
+  const people = store.activeTravelers();
+  if (people.length < 2) {
+    toast('Add at least two travelers first.', 'error');
+    go(tripPath(store.state.tripId, 'setup'));
+    return;
+  }
+  const cur = store.cur();
+  const sel = new Set(people.map((t) => t.id));
+  const chips = h('div', { class: 'person-chips', role: 'group', 'aria-label': 'Split equally between' },
+    people.map((t) => {
+      const chip = h('button', {
+        type: 'button', class: 'pchip', 'aria-pressed': 'true', style: { '--swatch': t.color || '#7b8190' },
+        onClick: () => {
+          if (sel.has(t.id)) sel.delete(t.id); else sel.add(t.id);
+          chip.setAttribute('aria-pressed', sel.has(t.id) ? 'true' : 'false');
+        },
+      }, h('span', { class: 'sw' }), t.name, youTag(t.id));
+      return chip;
+    }));
+
+  openForm({
+    title: 'Quick split',
+    submitLabel: 'Split it',
+    fields: [
+      { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Taxi to the airport', maxlength: 200 },
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', currency: cur },
+      { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
+      { name: 'who', label: 'Split equally between', type: 'custom', node: chips, get: () => people.filter((t) => sel.has(t.id)).map((t) => t.id) },
+    ],
+    onSubmit: (v) => {
+      if (!(v.amount > 0)) throw new Error('Enter the amount.');
+      if (!v.who.length) throw new Error('Pick at least one person to split between.');
+      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
+      store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: v.who });
+      toast(`${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
     },
   });
 }

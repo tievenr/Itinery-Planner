@@ -74,7 +74,7 @@ You can also open a trip from a link with **Open with link** on the home screen.
 ## Using the pieces
 
 - **Map pins**: edit an activity, then tap the map, or paste coordinates (`38.7139, -9.1394`) or a full Google / Apple / OpenStreetMap link. Short links (maps.app.goo.gl) don't contain coordinates and can't be read. There is no place search.
-- **Splitter**: New bill, pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
+- **Splitter**: **Quick split** is for one amount shared equally: enter what it was, the amount, who paid and who it is split between. For anything else use **Itemised bill**: pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
 - **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings and bills are not copied.
 - **Export / import**: Trip → Backup exports a JSON file. **Import file** on the home screen always creates a new trip (new link and code); it never overwrites an existing one.
 
