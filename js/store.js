@@ -211,9 +211,12 @@ function enqueue(job) {
   }).finally(() => {
     state.pending--;
     writeSeq++;
-    if (state.pending === 0 && refreshAfter) {
-      refreshAfter = false;
-      refresh();
+    if (state.pending === 0) {
+      notify(); // redraw so the "Saving…" label clears once the last save has landed
+      if (refreshAfter) {
+        refreshAfter = false;
+        refresh();
+      }
     }
   });
   queue = run;

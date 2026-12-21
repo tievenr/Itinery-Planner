@@ -1,12 +1,14 @@
 // App entry: boot, routing, shell (top bar + navigation), and re-rendering on store changes.
 
-import { h, mount, icon, copyText } from './lib/dom.js';
+import { h, mount, icon } from './lib/dom.js';
 import * as store from './store.js';
 import { initApi } from './api.js';
 import { currentTheme, toggleTheme } from './theme.js';
-import { parseHash, tripPath, shareLink, PAGE_KEYS } from './router.js';
+import { parseHash, tripPath, PAGE_KEYS } from './router.js';
 import { openWho } from './who.js';
+import { shareTrip } from './share.js';
 import * as home from './pages/home.js';
+import * as newTrip from './pages/newtrip.js';
 import * as setup from './pages/setup.js';
 import * as itinerary from './pages/itinerary.js';
 import * as budget from './pages/budget.js';
@@ -24,7 +26,7 @@ const PAGES = {
 };
 
 let apiStatus = null;
-let current = null;      // { kind: 'home' | 'trip' | 'code', tripId, page, message }
+let current = null;      // { kind: 'home' | 'new' | 'trip' | 'code', tripId, page, message }
 let mountedPage = null;  // page module currently rendered
 const whoAsked = new Set(); // trips that already showed "which one are you?" this session
 let drawQueued = false;
@@ -38,19 +40,6 @@ function whoButton() {
   return h('button', { class: 'btn ghost sm', title: 'Who you are on this trip', onClick: openWho },
     m ? h('span', { class: 'dot-sw', style: { '--swatch': m.color || '#7b8190' } }) : icon('user'),
     label);
-}
-
-// Share the trip link: the system share sheet on phones, otherwise copy it.
-function shareTrip() {
-  const url = shareLink(store.state.tripId, store.state.code);
-  const touch = window.matchMedia('(pointer: coarse)').matches;
-  if (touch && navigator.share) {
-    navigator.share({ title: store.state.trip?.name || 'Trip', url }).catch((e) => {
-      if (e && e.name !== 'AbortError') copyText(url, 'Link copied'); // closing the sheet is not an error
-    });
-  } else {
-    copyText(url, 'Link copied. Anyone with it can view and edit.');
-  }
 }
 
 function shareButton() {
@@ -104,6 +93,11 @@ function draw() {
   if (current.kind === 'home') {
     unmountPage();
     frame(home.render());
+    return;
+  }
+  if (current.kind === 'new') {
+    unmountPage();
+    frame(newTrip.render());
     return;
   }
   if (current.kind === 'code') {
@@ -197,6 +191,16 @@ async function route() {
   if (!apiStatus) return;
   if (!apiStatus.ok) { draw(); return; }
   const { parts, params } = parseHash();
+
+  if (parts[0] === 'new') {
+    // the new-trip steps; route() only runs on navigation, so a trip created there stays open
+    store.close();
+    current = { kind: 'new' };
+    draw();
+    window.scrollTo(0, 0);
+    return;
+  }
+  newTrip.reset(); // leaving the steps forgets what was typed
 
   if (parts[0] !== 't' || !parts[1]) {
     store.close();

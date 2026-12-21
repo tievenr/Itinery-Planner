@@ -4,6 +4,7 @@ import { allocate, splitEven, computeBill, balances, settle } from '../js/lib/sp
 import { billSpending, sumBy, amountFor, overPlan, perPerson } from '../js/lib/spend.js';
 import { parse, fmt, toInput } from '../js/lib/money.js';
 import { parseLocation } from '../js/lib/mapLinks.js';
+import { CURRENCIES, guessCurrency } from '../js/lib/currency.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -232,6 +233,27 @@ test('mapLinks.parseLocation', () => {
   assert.equal(parseLocation('Eiffel Tower'), null);
   assert.equal(parseLocation('999, 999'), null);
   assert.equal(parseLocation(''), null);
+});
+
+test('currency: guess from the time zone first, then the locale, else USD', () => {
+  assert.equal(guessCurrency('Asia/Kolkata', 'en-US'), 'INR'); // an en-US browser in India
+  assert.equal(guessCurrency('Asia/Calcutta', 'en-GB'), 'INR');
+  assert.equal(guessCurrency('Australia/Sydney', 'en-US'), 'AUD');
+  assert.equal(guessCurrency('Europe/Berlin', 'en-US'), 'EUR');
+  assert.equal(guessCurrency('America/New_York', 'en-US'), 'USD');
+  assert.equal(guessCurrency('Etc/Unknown', 'de-DE'), 'EUR');
+  assert.equal(guessCurrency(undefined, 'ja-JP'), 'JPY');
+  assert.equal(guessCurrency(undefined, 'en-GB'), 'GBP');
+  assert.equal(guessCurrency(undefined, undefined), 'USD');
+  assert.equal(guessCurrency('Etc/Unknown', 'not a locale'), 'USD');
+});
+
+test('currency: every guess is one of the choices offered', () => {
+  const offered = new Set(CURRENCIES.map((c) => c.value));
+  for (const [zone, locale] of [['Asia/Kolkata'], ['Europe/Zurich'], ['Asia/Seoul'], [null, 'pt-BR'], [null, 'sv-SE'], [null, 'fr-FR'], [null, 'xx']]) {
+    assert.ok(offered.has(guessCurrency(zone, locale)), `${zone} ${locale}`);
+  }
+  assert.equal(new Set(CURRENCIES.map((c) => c.value)).size, CURRENCIES.length);
 });
 
 console.log(`\n${passed} passed`);

@@ -72,7 +72,7 @@ Also export trips to JSON now and then (**Settings → Backup**).
 
 ### 5. Use it
 
-Open the site, **New trip**, add travelers in **Settings**, then tap **Share** in the top bar and send the link.
+Open the site and tap **New trip**. Three short steps ask for the trip's name (plus an optional destination and the currency, pre-selected from where you are), the dates (or "Not sure yet"), and who's coming (your name, plus anyone else you want to add now). Nothing is created until the last step. The final screen gives you the link to send; **Share** in the top bar gets it again later.
 You can also open a trip from a link with **Open with link** on the home screen.
 
 ## Using the pieces
@@ -94,12 +94,13 @@ config.example.js       copy to config.js
 css/                    base.css (tokens, shell), components.css
 js/app.js               boot, routing, shell, re-rendering
 js/who.js               "which one are you?" picker
+js/share.js             share / copy the trip link
 js/api.js               Supabase calls and live-sync channel
 js/store.js             client state, optimistic writes, selectors
-js/pages/               home, setup, itinerary, budget, bookings, splitter
-js/lib/                 split.js (bill maths), spend.js (spending from bills), money.js, dates.js, mapLinks.js, map.js, dom.js, cats.js
+js/pages/               home, newtrip (creation steps), setup, itinerary, budget, bookings, splitter
+js/lib/                 split.js (bill maths), spend.js (spending from bills), money.js, currency.js, dates.js, mapLinks.js, map.js, dom.js, cats.js
 supabase/               schema.sql, functions.sql
-tests/split.test.mjs    unit tests for the splitting, spending, money and map-link logic
+tests/split.test.mjs    unit tests for the splitting, spending, money, currency-guess and map-link logic
 .github/workflows/      keep-alive.yml
 ```
 
