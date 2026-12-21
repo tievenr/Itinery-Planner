@@ -1,6 +1,7 @@
 // Run with: node tests/split.test.mjs
 import assert from 'node:assert/strict';
 import { allocate, splitEven, computeBill, balances, settle } from '../js/lib/split.js';
+import { billSpending, sumBy, amountFor, perPerson } from '../js/lib/spend.js';
 import { parse, fmt, toInput } from '../js/lib/money.js';
 import { parseLocation } from '../js/lib/mapLinks.js';
 
@@ -143,6 +144,48 @@ test('payments: unknown people, self-payments and non-positive amounts are ignor
     { from_id: A, to_id: B, amount: 0 }, { from_id: A, to_id: B, amount: -5 }, { from_id: A, to_id: B },
   ]);
   assert.deepEqual(Object.values(r.net), [0, 0, 0]);
+});
+
+test('spend: group total and each share come from assigned amounts only', () => {
+  const bills = [
+    { id: 'b1', category: 'food', bill_date: '2026-05-01', tax: 300, tip: 0, fees: 0 },
+    { id: 'b2', category: 'transport', bill_date: '2026-05-02' },
+    { id: 'b3', category: 'food', bill_date: '2026-05-02' },
+  ];
+  const itemsByBill = {
+    b1: [{ price: 2000, shared_by: [A, B] }, { price: 1000, shared_by: [C] }, { price: 500, shared_by: [] }],
+    b2: [{ price: 900, shared_by: [A, B, C] }],
+    b3: [{ price: 700, shared_by: [] }],
+  };
+  const e = billSpending(bills, itemsByBill, order);
+  // b1: 3000 assigned + 300 tax; the unassigned 500 is left out
+  assert.equal(e[0].total, 3300);
+  assert.equal(e[0].unassigned, 500);
+  assert.deepEqual(e[0].share, { a: 1100, b: 1100, c: 1100 });
+  assert.equal(e[2].total, 0);
+  assert.equal(e[2].unassigned, 700);
+  assert.deepEqual(e[2].share, {});
+  // every bill: the shares add up to its total
+  for (const x of e) assert.equal(sum(Object.values(x.share)), x.total);
+
+  assert.deepEqual(sumBy(e, (x) => x.bill.category), { food: 3300, transport: 900 });
+  assert.deepEqual(sumBy(e, (x) => x.bill.category, A), { food: 1100, transport: 300 });
+  assert.deepEqual(sumBy(e, (x) => x.bill.bill_date, C), { '2026-05-01': 1100, '2026-05-02': 300 });
+  // everyone's personal totals add up to the group total
+  const group = sum(e.map((x) => amountFor(x)));
+  assert.equal(sum(order.map((id) => sum(e.map((x) => amountFor(x, id))))), group);
+});
+
+test('spend: someone with no share on a bill gets nothing from it', () => {
+  const e = billSpending([{ id: 'b1' }], { b1: [{ price: 1000, shared_by: [A] }] }, order);
+  assert.equal(amountFor(e[0], B), 0);
+  assert.deepEqual(sumBy(e, () => 'all', B), {});
+});
+
+test('spend: perPerson', () => {
+  assert.equal(perPerson(1000, 4), 250);
+  assert.equal(perPerson(1000, 3), 333);
+  assert.equal(perPerson(500, 0), 500);
 });
 
 test('money.parse', () => {

@@ -418,9 +418,9 @@ begin
   for e in select * from jsonb_array_elements(coalesce(p_snapshot->'bills', '[]'::jsonb)) loop
     nid := gen_random_uuid();
     mb := mb || jsonb_build_object(coalesce(e->>'id', nid::text), nid);
-    insert into public.bills (id, trip_id, title, bill_date, paid_by, tax, tip, fees, currency, notes)
+    insert into public.bills (id, trip_id, title, bill_date, paid_by, category, tax, tip, fees, currency, notes)
     values (nid, v_new, left(coalesce(e->>'title', 'Untitled'), 200), nullif(e->>'bill_date', '')::date,
-            (mt->>(e->>'paid_by'))::uuid,
+            (mt->>(e->>'paid_by'))::uuid, left(coalesce(nullif(e->>'category', ''), 'other'), 30),
             coalesce((e->>'tax')::bigint, 0), coalesce((e->>'tip')::bigint, 0), coalesce((e->>'fees')::bigint, 0),
             left(e->>'currency', 8), left(e->>'notes', 5000));
   end loop;

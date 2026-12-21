@@ -8,6 +8,7 @@ import { fmt, parse as parseMoney, toInput } from '../lib/money.js';
 import { fmtDay, todayISO } from '../lib/dates.js';
 import { computeBill, balances, settle } from '../lib/split.js';
 import { go, tripPath } from '../router.js';
+import { CATEGORIES, catLabel, safeCat } from '../lib/cats.js';
 
 let editing = null;
 let pendingFocus = null;
@@ -152,7 +153,7 @@ function billRow(b, items, order, cur) {
   },
   h('div', { class: 'meta' },
     h('div', null, b.title),
-    h('div', { class: 'muted small' }, [b.bill_date ? fmtDay(b.bill_date, { day: 'numeric', month: 'short' }) : null, b.paid_by ? `paid by ${nameOf(b.paid_by)}` : 'no payer', `${items.length} item${items.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
+    h('div', { class: 'muted small' }, [safeCat(b.category) !== 'other' ? catLabel(b.category) : null, b.bill_date ? fmtDay(b.bill_date, { day: 'numeric', month: 'short' }) : null, b.paid_by ? `paid by ${nameOf(b.paid_by)}` : 'no payer', `${items.length} item${items.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
   c.complete ? null : h('span', { class: 'chip warn' }, 'Incomplete'),
   h('strong', { class: 'num' }, fmt(c.grandTotal, cur)));
 }
@@ -171,9 +172,10 @@ function newBill() {
       { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Dinner at Taberna', maxlength: 200 },
       { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
       { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'category', label: 'Category', type: 'select', value: 'other', options: CATEGORIES },
     ],
     onSubmit: (v) => {
-      const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
+      const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', tax: 0, tip: 0, fees: 0 });
       editing = row.id;
     },
   });
@@ -207,7 +209,8 @@ function quickSplit() {
     submitLabel: 'Split it',
     fields: [
       { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Taxi to the airport', maxlength: 200 },
-      { name: 'amount', label: `Amount (${cur})`, type: 'money', currency: cur },
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', currency: cur, half: true },
+      { name: 'category', label: 'Category', type: 'select', value: 'other', options: CATEGORIES, half: true },
       { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
       { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
       { name: 'who', label: 'Split equally between', type: 'custom', node: chips, get: () => people.filter((t) => sel.has(t.id)).map((t) => t.id) },
@@ -215,7 +218,7 @@ function quickSplit() {
     onSubmit: (v) => {
       if (!(v.amount > 0)) throw new Error('Enter the amount.');
       if (!v.who.length) throw new Error('Pick at least one person to split between.');
-      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
+      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', tax: 0, tip: 0, fees: 0 });
       store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: v.who });
       toast(`${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
     },
@@ -251,6 +254,9 @@ function editorView(billId) {
     bill.paid_by ? null : h('option', { value: '' }, 'Choose who paid'),
     payerOptions.map((t) => h('option', { value: t.id }, t.name)));
   payer.addEventListener('change', () => { if (payer.value) save({ paid_by: payer.value }); });
+  const category = h('select', { 'aria-label': 'Category', value: safeCat(bill.category) },
+    CATEGORIES.map((c) => h('option', { value: c.value }, c.label)));
+  category.addEventListener('change', () => save({ category: category.value }));
 
   // read the items at click time: a price typed a moment ago may not have been redrawn yet
   const tipPct = (pct) => h('button', {
@@ -276,7 +282,8 @@ function editorView(billId) {
         h('div', { class: 'field' }, h('label', null, 'Bill'), titleInput),
         h('div', { class: 'row' },
           h('div', { class: 'field' }, h('label', null, 'Date'), dateInput),
-          h('div', { class: 'field' }, h('label', null, 'Paid by'), payer))),
+          h('div', { class: 'field' }, h('label', null, 'Paid by'), payer),
+          h('div', { class: 'field' }, h('label', null, 'Category'), category))),
 
       h('div', null,
         h('div', { class: 'section-head' },
