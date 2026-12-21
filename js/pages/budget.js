@@ -1,13 +1,14 @@
 // Budget: planned vs spent by category and by day, for the whole group or just you.
 //   Planned = budget lines + itinerary activity costs + booking costs
 //             (on the "Me" view: that plan divided equally between the travelers)
-//   Spent   = the bills in the splitter, counting only amounts assigned to someone
-//             (on the "Me" view: your share of each bill)
+//   Spent   = the bills in the splitter, counting only amounts assigned to someone, plus
+//             personal expenses (on the "Me" view: your share of each bill plus your own
+//             personal expenses; other people's individual personal expenses are never listed)
 
-import { h, icon, openForm } from '../lib/dom.js';
+import { h, icon, iconButton, openForm } from '../lib/dom.js';
 import * as store from '../store.js';
 import { fmt } from '../lib/money.js';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDay, todayISO } from '../lib/dates.js';
 import { CATEGORIES, catLabel, safeCat, bookingType } from '../lib/cats.js';
 import { billSpending, sumBy, perPerson } from '../lib/spend.js';
 import { tripPath } from '../router.js';
@@ -82,8 +83,8 @@ export function render(root) {
           ? stat('Whole group spent', fmt(groupSpent, cur))
           : stat(`Planned per person (${people})`, fmt(perPerson(totalPlanned, people), cur))),
       h('p', { class: 'muted small' }, mine
-        ? `The plan is the group’s plan divided equally between ${people} traveler${people === 1 ? '' : 's'}. Spent is your share of each bill in the Splitter.`
-        : 'Planned adds up budget lines, itinerary costs and booking costs. Spent comes from the bills in the Splitter.'),
+        ? `The plan is the group’s plan divided equally between ${people} traveler${people === 1 ? '' : 's'}. Spent is your share of each bill in the Splitter, plus your personal expenses.`
+        : 'Planned adds up budget lines, itinerary costs and booking costs. Spent comes from the bills in the Splitter, plus everyone’s personal expenses.'),
       open.length
         ? h('div', { class: 'banner' },
           `${fmt(openAmount, cur)} on ${open.length} bill${open.length === 1 ? '' : 's'} isn’t assigned to anyone yet, so it isn’t counted as spent. Finish ${open.length === 1 ? 'it' : 'them'} in the `,
@@ -126,11 +127,53 @@ export function render(root) {
               h('td', { class: 'r num' }, fmt(0, cur)),
               h('td', { class: 'r num' }, fmt(spentDay.none, cur))) : null)))) : null,
 
+      mine ? personalSection(entries.filter((e) => e.bill.personal && e.bill.paid_by === me.id), cur) : null,
+
       h('div', null,
         h('div', { class: 'section-head' }, h('h2', null, 'Budget lines')),
         s.budget_items.length
           ? h('div', { class: 'list' }, [...s.budget_items].sort((a, b) => a.category.localeCompare(b.category) || a.label.localeCompare(b.label)).map((b) => lineRow(b, days, cur)))
           : h('div', { class: 'empty' }, 'No budget lines yet. Add a line for anything you expect to spend that isn’t in the itinerary or bookings, such as food per day.'))));
+}
+
+// ---------- personal expenses (your own only) ----------
+
+function personalSection(mineOnly, cur) {
+  const list = [...mineOnly].sort((a, b) => String(b.bill.bill_date || '').localeCompare(String(a.bill.bill_date || '')) || a.bill.title.localeCompare(b.bill.title));
+  return h('div', null,
+    h('div', { class: 'section-head' }, h('h2', null, 'Your personal expenses')),
+    list.length
+      ? h('div', { class: 'list' }, list.map((e) => h('div', { class: `transfer personal-row cat-${safeCat(e.bill.category)}` },
+        h('span', { class: 'chip' }, h('span', { class: 'dot' }), catLabel(e.bill.category)),
+        h('span', null, e.bill.title),
+        e.bill.bill_date ? h('span', { class: 'muted small' }, fmtDay(e.bill.bill_date, { day: 'numeric', month: 'short' })) : null,
+        h('span', { class: 'spacer' }),
+        h('span', { class: 'num', style: { fontWeight: 600 } }, fmt(e.total, cur)),
+        iconButton('edit', `Edit ${e.bill.title}`, () => personalForm(e)))))
+      : h('div', { class: 'empty' }, 'Bought something just for yourself? Add it in the Splitter with Quick split, then “Just me”. Only you see the item; the amount counts in the group total.'));
+}
+
+function personalForm(entry) {
+  const cur = store.cur();
+  const { bill } = entry;
+  openForm({
+    title: 'Edit personal expense',
+    fields: [
+      { name: 'title', label: 'What was it?', type: 'text', value: bill.title, required: true, maxlength: 200 },
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', value: entry.total, currency: cur, half: true },
+      { name: 'category', label: 'Category', type: 'select', value: safeCat(bill.category), options: CATEGORIES, half: true },
+      { name: 'bill_date', label: 'Date', type: 'date', value: bill.bill_date || todayISO() },
+    ],
+    onSubmit: (v) => {
+      if (!(v.amount > 0)) throw new Error('Enter the amount.');
+      store.upsert('bills', { id: bill.id, title: v.title, category: v.category || 'other', bill_date: v.bill_date });
+      // a personal expense is one bill with one item, all of it the payer's
+      const item = store.state.bill_items.find((i) => i.bill_id === bill.id);
+      if (item) store.upsert('bill_items', { id: item.id, name: v.title, price: v.amount, shared_by: [bill.paid_by] });
+      else store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: [bill.paid_by] });
+    },
+    onDelete: () => store.remove('bills', bill.id),
+  });
 }
 
 function stat(k, v, cls = '') {

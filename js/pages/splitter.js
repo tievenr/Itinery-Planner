@@ -37,7 +37,8 @@ const orderIds = () => store.allTravelers().map((t) => t.id);
 
 function listView() {
   const cur = store.cur();
-  const bills = [...store.state.bills].sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
+  // personal expenses live on the Budget page; this list and the balances are for shared bills
+  const bills = store.state.bills.filter((b) => !b.personal).sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
   const itemsMap = store.itemsByBill();
   const order = orderIds();
   const payments = [...store.state.payments].sort((a, b) => String(b.paid_date || '').localeCompare(String(a.paid_date || '')));
@@ -183,6 +184,8 @@ function newBill() {
 
 // One amount shared equally. Saved as an ordinary bill with a single item, so it can be
 // opened later and turned into an itemised bill.
+// When the payer is the only person it is for, it is a personal expense: it counts in the
+// Budget (theirs, and the group total) but stays out of the shared bill list and the balances.
 function quickSplit() {
   const people = store.activeTravelers();
   if (people.length < 2) {
@@ -191,36 +194,61 @@ function quickSplit() {
     return;
   }
   const cur = store.cur();
+  const me = store.me();
   const sel = new Set(people.map((t) => t.id));
+
+  const payer = h('select', { 'aria-label': 'Paid by', value: (me || people[0]).id },
+    people.map((t) => h('option', { value: t.id }, t.name)));
+  const hint = h('div', { class: 'muted small', role: 'status' });
+  const chipEls = new Map();
+  const isPersonal = () => sel.size === 1 && sel.has(payer.value);
+  const sync = () => {
+    for (const [id, el] of chipEls) el.setAttribute('aria-pressed', sel.has(id) ? 'true' : 'false');
+    hint.textContent = isPersonal()
+      ? 'Personal expense: it counts in the Budget only, not in the group’s bills or balances.'
+      : sel.size === 0 ? 'Pick at least one person.' : sel.size === people.length ? 'Split equally between everyone.' : `Split equally between ${sel.size} ${sel.size === 1 ? 'person' : 'people'}.`;
+  };
+  payer.addEventListener('change', sync);
+
   const chips = h('div', { class: 'person-chips', role: 'group', 'aria-label': 'Split equally between' },
     people.map((t) => {
       const chip = h('button', {
         type: 'button', class: 'pchip', 'aria-pressed': 'true', style: { '--swatch': t.color || '#7b8190' },
-        onClick: () => {
-          if (sel.has(t.id)) sel.delete(t.id); else sel.add(t.id);
-          chip.setAttribute('aria-pressed', sel.has(t.id) ? 'true' : 'false');
-        },
+        onClick: () => { if (sel.has(t.id)) sel.delete(t.id); else sel.add(t.id); sync(); },
       }, h('span', { class: 'sw' }), t.name, youTag(t.id));
+      chipEls.set(t.id, chip);
       return chip;
-    }));
+    }),
+    h('button', {
+      type: 'button', class: 'btn ghost sm',
+      onClick: () => { sel.clear(); people.forEach((t) => sel.add(t.id)); sync(); },
+    }, 'Everyone'),
+    me ? h('button', {
+      type: 'button', class: 'btn ghost sm',
+      onClick: () => { sel.clear(); sel.add(me.id); payer.value = me.id; sync(); },
+    }, 'Just me') : null);
+  sync();
 
   openForm({
     title: 'Quick split',
-    submitLabel: 'Split it',
+    submitLabel: 'Save',
     fields: [
       { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Taxi to the airport', maxlength: 200 },
       { name: 'amount', label: `Amount (${cur})`, type: 'money', currency: cur, half: true },
       { name: 'category', label: 'Category', type: 'select', value: 'other', options: CATEGORIES, half: true },
-      { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'paid_by', label: 'Paid by', type: 'custom', node: payer, get: () => payer.value, half: true },
       { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
-      { name: 'who', label: 'Split equally between', type: 'custom', node: chips, get: () => people.filter((t) => sel.has(t.id)).map((t) => t.id) },
+      { name: 'who', label: 'Who was it for?', type: 'custom', node: h('div', { class: 'stack-sm' }, chips, hint), get: () => people.filter((t) => sel.has(t.id)).map((t) => t.id) },
     ],
     onSubmit: (v) => {
       if (!(v.amount > 0)) throw new Error('Enter the amount.');
-      if (!v.who.length) throw new Error('Pick at least one person to split between.');
-      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', tax: 0, tip: 0, fees: 0 });
+      if (!v.who.length) throw new Error('Pick at least one person it was for.');
+      const personal = v.who.length === 1 && v.who[0] === v.paid_by;
+      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', personal, tax: 0, tip: 0, fees: 0 });
       store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: v.who });
-      toast(`${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
+      toast(personal
+        ? 'Personal expense saved. It’s on the Budget page.'
+        : `${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
     },
   });
 }
