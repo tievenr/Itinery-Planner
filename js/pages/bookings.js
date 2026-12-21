@@ -1,4 +1,4 @@
-// Bookings: flights, stays, reservations with confirmation numbers.
+// Reservations: flights, stays and other bookings with confirmation numbers.
 
 import { h, icon, openForm, copyText, safeUrl } from '../lib/dom.js';
 import * as store from '../store.js';
@@ -12,13 +12,13 @@ export function render(root) {
 
   root.append(
     h('div', { class: 'page-head' },
-      h('h1', null, 'Bookings'),
-      h('button', { class: 'btn primary', onClick: () => bookingForm() }, icon('plus'), 'Add booking')),
+      h('h1', null, 'Reservations'),
+      h('button', { class: 'btn primary', onClick: () => bookingForm() }, icon('plus'), 'Add reservation')),
     list.length
       ? h('div', { class: 'stack' }, groupByType(list).map(([type, items]) => h('div', null,
         h('div', { class: 'section-head' }, h('h2', null, bookingType(type).label)),
         h('div', { class: 'list' }, items.map((b) => card(b, cur))))))
-      : h('div', { class: 'empty' }, 'No bookings yet. Add flights, stays and reservations with their confirmation numbers.'));
+      : h('div', { class: 'empty' }, 'No reservations yet. Add flights, stays and anything else you’ve booked, with the confirmation numbers.'));
 }
 
 function groupByType(list) {
@@ -54,7 +54,7 @@ function card(b, cur) {
 function bookingForm(b) {
   const cur = store.cur();
   openForm({
-    title: b ? 'Edit booking' : 'Add booking',
+    title: b ? 'Edit reservation' : 'Add reservation',
     fields: [
       { name: 'title', label: 'Title', type: 'text', value: b?.title || '', required: true, placeholder: 'e.g. LIS → OPO, Hotel Avenida', maxlength: 200 },
       { name: 'type', label: 'Type', type: 'select', value: b?.type || 'flight', options: BOOKING_TYPES, half: true },

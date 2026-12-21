@@ -4,10 +4,10 @@ A reusable, shareable trip planner: day-by-day itinerary with a map, budget, boo
 Static site (no build step) on GitHub Pages, with a free Supabase project as the shared backend.
 
 - **Itinerary**: day tabs, ordered activities (time, category, cost, notes, link), and a map with pins.
-- **Budget**: planned vs spent by category and by day, for the whole group or just you. Spending comes straight from the bills in the splitter.
-- **Bookings**: flights, stays, reservations, with tap-to-copy confirmation numbers.
-- **Splitter**: bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip, with "Mark paid" to record money that has changed hands.
-- **Trip**: details, travelers, share link, duplicate as template, JSON export / import.
+- **Finances**: planned vs spent by category and by day, for the whole group or just you. Spending comes straight from the bills.
+- **Reservations**: flights, stays and anything else you've booked, with tap-to-copy confirmation numbers.
+- **Bills**: the bill splitter. Bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip, with "Mark paid" to record money that has changed hands.
+- **Settings**: trip details, travelers, share link, duplicate as template, JSON export / import. A **Share** button in the top bar copies the trip link from any page (on phones it opens the share sheet).
 - Light and dark mode (follows your system, with a toggle). Works on phones.
 
 ## How sharing works
@@ -68,23 +68,23 @@ Free Supabase projects pause after about a week of inactivity. While paused, not
 
 Notes: this is a mitigation, not a guarantee, so check that your project stays active. GitHub may disable
 scheduled workflows in repos with no activity for 60 days; re-enable it from the Actions tab if so.
-Also export trips to JSON now and then (**Trip → Backup**).
+Also export trips to JSON now and then (**Settings → Backup**).
 
 ### 5. Use it
 
-Open the site, **New trip**, add travelers on the **Trip** page, then copy the share link and send it.
+Open the site, **New trip**, add travelers in **Settings**, then tap **Share** in the top bar and send the link.
 You can also open a trip from a link with **Open with link** on the home screen.
 
 ## Using the pieces
 
 - **Map pins**: edit an activity, then tap the map, or paste coordinates (`38.7139, -9.1394`) or a full Google / Apple / OpenStreetMap link. Short links (maps.app.goo.gl) don't contain coordinates and can't be read. There is no place search.
-- **Splitter**: **Quick split** is for one amount shared equally: enter what it was, the amount, who paid and who it is split between. For anything else use **Itemised bill**: pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
-- **Budget**: *Planned* adds up itinerary costs, booking costs and any budget lines you add for rough estimates. *Spent* is filled in by the bills: give a bill a category (it defaults to Other) and it counts on its date. **Group** shows the whole trip; **Me** shows your share of each bill against an equal share of the plan. Only amounts assigned to someone count, so finish assigning items on itemised bills.
-- **Recap**: the bottom of the Budget page sums up the trip so far: average per day, the most expensive day, the categories that went over plan, where the money went by category, and the biggest expenses. It follows the Group / Me switch.
+- **Bills**: **Quick split** is for one amount shared equally: enter what it was, the amount, who paid and who it is split between. For anything else use **Itemised bill**: pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
+- **Finances**: *Planned* adds up itinerary costs, reservation costs and any budget lines you add for rough estimates. *Spent* is filled in by the bills: give a bill a category (it defaults to Other) and it counts on its date. **Group** shows the whole trip; **Me** shows your share of each bill against an equal share of the plan. Only amounts assigned to someone count, so finish assigning items on itemised bills.
+- **Recap**: the bottom of the Finances page sums up the trip so far: average per day, the most expensive day, the categories that went over plan, where the money went by category, and the biggest expenses. It follows the Group / Me switch.
 - **Personal expenses**: for something you bought just for yourself, use Quick split and tap **Just me**. It is kept out of the shared bill list and the balances. The amount counts in the group's total spending, but the item itself is only listed on your own **Me** view, where you can edit or delete it. (This is a display choice, not a lock: the data is stored in the trip like everything else.)
 - **Settling up**: when someone pays what they owe, tap **Mark paid** on that row (lower the amount for a part payment). Recorded payments are listed under the bills and can be removed if entered by mistake.
-- **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings, bills and payments are not copied.
-- **Export / import**: Trip → Backup exports a JSON file. **Import file** on the home screen always creates a new trip (new link and code); it never overwrites an existing one.
+- **Duplicate as template**: Settings → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); reservations, bills and payments are not copied.
+- **Export / import**: Settings → Backup exports a JSON file. **Import file** on the home screen always creates a new trip (new link and code); it never overwrites an existing one.
 
 ## Project layout
 
