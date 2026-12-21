@@ -85,6 +85,8 @@ create table if not exists public.bills (
   title     text not null,
   bill_date date,
   paid_by   uuid references public.travelers(id) on delete set null,
+  category  text not null default 'other',
+  personal  boolean not null default false,   -- one person's own expense: counted in the budget, not shared
   tax       bigint not null default 0,
   tip       bigint not null default 0,
   fees      bigint not null default 0,
@@ -112,6 +114,11 @@ create table if not exists public.payments (
   paid_date date,
   note      text
 );
+
+-- Columns added after the first release. "create table if not exists" leaves an existing
+-- table untouched, so each new column is also added here for projects set up earlier.
+alter table public.bills add column if not exists category text not null default 'other';
+alter table public.bills add column if not exists personal boolean not null default false;
 
 create index if not exists travelers_trip_idx    on public.travelers(trip_id);
 create index if not exists days_trip_idx         on public.days(trip_id);
