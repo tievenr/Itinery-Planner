@@ -123,7 +123,7 @@ function removeTraveler(t) {
 // ---------- sharing ----------
 
 function shareCard() {
-  const link = shareLink(store.state.tripId, store.state.code);
+  const link = shareLink(store.state.tripId, store.state.code, store.state.kind);
   return h('section', { class: 'card stack' },
     h('h2', null, 'Share'),
     h('p', { class: 'muted small' }, 'Anyone with this link can view and edit the trip. Send it only to people you trust.'),

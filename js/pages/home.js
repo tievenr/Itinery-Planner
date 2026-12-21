@@ -1,35 +1,42 @@
-// Home: your trips on this device, create / open / import. Also the "not configured" and "enter code" screens.
+// Home: the trips and bills on this device, create / open / import. Also the "not configured" and "enter code" screens.
 
 import { h, icon, openForm, toast, pickFile, confirmDialog } from '../lib/dom.js';
 import { api } from '../api.js';
 import * as store from '../store.js';
-import { go, tripPath, parseShareLink } from '../router.js';
+import { go, tripPath, entryPath, parseShareLink, BILL } from '../router.js';
 import { fmtDay } from '../lib/dates.js';
 
 export function render() {
   const recent = store.getRecent();
   return h('div', { class: 'home stack' },
     h('div', null,
-      h('h1', null, 'Your trips'),
-      h('p', { class: 'muted' }, 'Plan days, track the budget, keep bookings, and split bills. Trips are shared with a link.')),
+      h('h1', null, 'Trips and bills'),
+      h('p', { class: 'muted' }, 'Plan a trip with your group, or just split one bill. Everything is shared with a link.')),
     h('div', { class: 'form-actions', style: { flexWrap: 'wrap' } },
       h('button', { class: 'btn primary', onClick: () => go('#/new') }, icon('plus'), 'New trip'),
+      h('button', { class: 'btn primary', onClick: () => go('#/split') }, icon('split'), 'Split a bill'),
       h('button', { class: 'btn', onClick: openTripForm }, icon('link'), 'Open with link'),
       h('button', { class: 'btn', onClick: importTrip }, icon('upload'), 'Import file')),
-    recent.length
-      ? h('div', { class: 'list' }, recent.map(tripRow))
-      : h('div', { class: 'empty' }, 'No trips on this device yet. Create one, or open a link someone sent you.'));
+    section('Trips', recent.filter((t) => t.kind !== BILL), 'No trips on this device yet. Create one, or open a link someone sent you.'),
+    section('Bills', recent.filter((t) => t.kind === BILL), 'No bills on this device yet. Split one, or open a link someone sent you.'));
+}
+
+function section(title, rows, empty) {
+  return h('div', null,
+    h('div', { class: 'section-head' }, h('h2', null, title)),
+    rows.length ? h('div', { class: 'list' }, rows.map(tripRow)) : h('div', { class: 'empty' }, empty));
 }
 
 function tripRow(t) {
+  const what = t.kind === BILL ? 'bill' : 'trip';
   return h('div', { class: 'trip-link' },
-    h('a', { class: 'meta', href: tripPath(t.id, 'itinerary'), style: { color: 'inherit', textDecoration: 'none' } },
-      h('div', null, t.name || 'Untitled trip'),
+    h('a', { class: 'meta', href: entryPath(t.id, t.kind), style: { color: 'inherit', textDecoration: 'none' } },
+      h('div', null, t.name || `Untitled ${what}`),
       h('div', { class: 'muted small' }, [t.destination, t.opened ? 'opened ' + fmtDay(new Date(t.opened).toISOString().slice(0, 10)) : ''].filter(Boolean).join(' · '))),
     h('button', {
       class: 'btn ghost icon-only sm', title: 'Remove from this device', 'aria-label': 'Remove from this device',
       onClick: async () => {
-        if (await confirmDialog('Remove this trip from this device? The trip itself is not deleted; you can reopen it with its link.', { okLabel: 'Remove' })) {
+        if (await confirmDialog(`Remove this ${what} from this device? It is not deleted; you can reopen it with its link.`, { okLabel: 'Remove' })) {
           store.forgetTrip(t.id);
           go('#/');
         }
@@ -39,14 +46,14 @@ function tripRow(t) {
 
 function openTripForm() {
   openForm({
-    title: 'Open a trip',
+    title: 'Open a trip or a bill',
     submitLabel: 'Open',
-    fields: [{ name: 'link', label: 'Paste the share link', type: 'text', required: true, placeholder: 'https://…/#/t/…?k=…' }],
+    fields: [{ name: 'link', label: 'Paste the share link', type: 'text', required: true, placeholder: 'https://…?k=…' }],
     onSubmit: ({ link }) => {
       const p = parseShareLink(link);
-      if (!p) throw new Error('That doesn’t look like a trip share link.');
-      store.rememberTrip({ id: p.tripId, code: p.code });
-      go(tripPath(p.tripId, 'itinerary'));
+      if (!p) throw new Error('That doesn’t look like a share link.');
+      store.rememberTrip({ id: p.tripId, code: p.code, kind: p.kind });
+      go(entryPath(p.tripId, p.kind));
     },
   });
 }
@@ -66,29 +73,30 @@ async function importTrip() {
   }
 }
 
-export function renderCodePrompt(tripId, message) {
+export function renderCodePrompt(tripId, message, kind = 'trip') {
+  const what = kind === BILL ? 'bill' : 'trip';
   const input = h('input', { type: 'text', id: 'code', autocomplete: 'off', required: true, placeholder: 'Edit code' });
   const err = h('div', { class: 'err', hidden: !message }, message || '');
   return h('div', { class: 'home stack' },
-    h('h1', null, 'Enter the trip code'),
-    h('p', { class: 'muted' }, 'This trip needs its edit code. It’s the part after “?k=” in the share link.'),
+    h('h1', null, `Enter the ${what} code`),
+    h('p', { class: 'muted' }, `This ${what} needs its edit code. It’s the part after “?k=” in the share link.`),
     h('form', {
       class: 'form',
       onSubmit: (e) => {
         e.preventDefault();
         const code = input.value.trim();
         if (!code) return;
-        store.rememberTrip({ id: tripId, code });
+        store.rememberTrip({ id: tripId, code, kind });
         store.close();
-        store.open(tripId, code); // hold the code in memory too, in case browser storage is blocked
-        go(tripPath(tripId, 'itinerary'));
+        store.open(tripId, code, kind); // hold the code in memory too, in case browser storage is blocked
+        go(entryPath(tripId, kind));
       },
     },
     h('div', { class: 'field' }, h('label', { for: 'code' }, 'Code'), input),
     err,
     h('div', { class: 'form-actions' },
-      h('button', { class: 'btn primary', type: 'submit' }, 'Open trip'),
-      h('a', { class: 'btn', href: '#/' }, 'All trips'))));
+      h('button', { class: 'btn primary', type: 'submit' }, `Open ${what}`),
+      h('a', { class: 'btn', href: '#/' }, 'Home'))));
 }
 
 export function renderNotConfigured(reason) {
