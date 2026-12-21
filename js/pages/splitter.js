@@ -38,7 +38,8 @@ const orderIds = () => store.allTravelers().map((t) => t.id);
 function listView() {
   const cur = store.cur();
   // personal expenses live on the Finances page; this list and the balances are for shared bills
-  const bills = store.state.bills.filter((b) => !b.personal).sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
+  // newest first; bills without a date go last
+  const bills = store.state.bills.filter((b) => !b.personal).sort((a, b) => String(b.bill_date || '').localeCompare(String(a.bill_date || '')) || a.title.localeCompare(b.title));
   const itemsMap = store.itemsByBill();
   const order = orderIds();
   const payments = [...store.state.payments].sort((a, b) => String(b.paid_date || '').localeCompare(String(a.paid_date || '')));
