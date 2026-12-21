@@ -1,6 +1,7 @@
-# Trip Planner
+# Tally
 
-A reusable, shareable trip planner: day-by-day itinerary with a map, budget, bookings, and a bill splitter.
+Plan a trip with your group, or just split one bill. A shareable trip planner (day-by-day itinerary with a map, finances, reservations, bills) and a standalone bill splitter.
+("Tally" is a working name.)
 Static site (no build step) on GitHub Pages, with a free Supabase project as the shared backend.
 
 - **Itinerary**: day tabs, ordered activities (time, category, cost, notes, link), and a map with pins.
@@ -8,6 +9,7 @@ Static site (no build step) on GitHub Pages, with a free Supabase project as the
 - **Reservations**: flights, stays and anything else you've booked, with tap-to-copy confirmation numbers.
 - **Bills**: the bill splitter. Bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip, with "Mark paid" to record money that has changed hands.
 - **Settings**: trip details, travelers, share link, duplicate as template, JSON export / import. A **Share** button in the top bar copies the trip link from any page (on phones it opens the share sheet).
+- **Split a bill** (no trip needed): from the home screen, name the bill, add who is splitting it and who paid, then type the items. You get a link straight away; friends open it, pick their name (or add themselves) and tap what they had. The bill screen shows who owes what, with "Mark paid" and a summary to copy into the group chat. Bills are listed separately from trips on the home screen. A bill link looks like `#/b/<id>?k=<code>`; it is stored the same way as a trip, so no database change is needed.
 - Light and dark mode (follows your system, with a toggle). Works on phones.
 
 ## How sharing works
