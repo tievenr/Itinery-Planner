@@ -1,5 +1,5 @@
 -- Trip Planner: access functions
--- Run after schema.sql. Every function except create_trip, import_trip and ping
+-- Run after schema.sql (safe to run again after an update). Every function except create_trip, import_trip and ping
 -- requires (trip id, edit code). Tables are not directly accessible.
 
 -- ---------- internal helpers ----------
@@ -84,7 +84,9 @@ begin
     'bills', coalesce((select jsonb_agg(to_jsonb(x) order by x.bill_date, x.title)
                        from public.bills x where x.trip_id = p_trip), '[]'::jsonb),
     'bill_items', coalesce((select jsonb_agg(to_jsonb(x) order by x.name)
-                            from public.bill_items x where x.trip_id = p_trip), '[]'::jsonb)
+                            from public.bill_items x where x.trip_id = p_trip), '[]'::jsonb),
+    'payments', coalesce((select jsonb_agg(to_jsonb(x) order by x.paid_date, x.id)
+                          from public.payments x where x.trip_id = p_trip), '[]'::jsonb)
   );
 end $$;
 
@@ -125,7 +127,7 @@ declare
 begin
   perform public._auth(p_trip, p_code);
 
-  if p_table not in ('travelers','days','activities','budget_items','bookings','bills','bill_items') then
+  if p_table not in ('travelers','days','activities','budget_items','bookings','bills','bill_items','payments') then
     raise exception 'bad_table';
   end if;
   if length(p_row::text) > 20000 then
@@ -160,6 +162,15 @@ begin
   end if;
   if v->>'paid_by' is not null and not exists (
        select 1 from public.travelers x where x.id = (v->>'paid_by')::uuid and x.trip_id = p_trip) then
+    raise exception 'bad_ref';
+  end if;
+
+  if v->>'from_id' is not null and not exists (
+       select 1 from public.travelers x where x.id = (v->>'from_id')::uuid and x.trip_id = p_trip) then
+    raise exception 'bad_ref';
+  end if;
+  if v->>'to_id' is not null and not exists (
+       select 1 from public.travelers x where x.id = (v->>'to_id')::uuid and x.trip_id = p_trip) then
     raise exception 'bad_ref';
   end if;
 
@@ -222,7 +233,7 @@ set search_path = public, extensions
 as $$
 begin
   perform public._auth(p_trip, p_code);
-  if p_table not in ('travelers','days','activities','budget_items','bookings','bills','bill_items') then
+  if p_table not in ('travelers','days','activities','budget_items','bookings','bills','bill_items','payments') then
     raise exception 'bad_table';
   end if;
   execute format('delete from public.%I where id = $1 and trip_id = $2', p_table)
@@ -311,7 +322,7 @@ begin
             (md->>(r.day_id::text))::uuid, (ma->>(r.activity_id::text))::uuid);
   end loop;
 
-  -- bookings and bills are intentionally not copied
+  -- bookings, bills and payments are intentionally not copied
   return jsonb_build_object('trip_id', v_new, 'code', v_code);
 end $$;
 
@@ -341,7 +352,7 @@ begin
   if length(p_snapshot::text) > 2000000 then
     raise exception 'too_large';
   end if;
-  foreach k in array array['travelers','days','activities','budget_items','bookings','bills','bill_items'] loop
+  foreach k in array array['travelers','days','activities','budget_items','bookings','bills','bill_items','payments'] loop
     if jsonb_array_length(coalesce(p_snapshot->k, '[]'::jsonb)) > 1000 then
       raise exception 'row_limit';
     end if;
@@ -422,6 +433,15 @@ begin
               coalesce((select array_agg((mt->>x)::uuid)
                         from jsonb_array_elements_text(coalesce(e->'shared_by', '[]'::jsonb)) x
                         where mt ? x), '{}'::uuid[]));
+    end if;
+  end loop;
+
+  for e in select * from jsonb_array_elements(coalesce(p_snapshot->'payments', '[]'::jsonb)) loop
+    if (mt->>(e->>'from_id')) is not null and (mt->>(e->>'to_id')) is not null then
+      insert into public.payments (trip_id, from_id, to_id, amount, currency, paid_date, note)
+      values (v_new, (mt->>(e->>'from_id'))::uuid, (mt->>(e->>'to_id'))::uuid,
+              coalesce((e->>'amount')::bigint, 0), left(e->>'currency', 8),
+              nullif(e->>'paid_date', '')::date, left(e->>'note', 500));
     end if;
   end loop;
 

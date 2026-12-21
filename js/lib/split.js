@@ -6,6 +6,7 @@
 //  2. Tax + tip + fees are split proportionally to each person's item subtotal.
 //  3. Items nobody is assigned to are excluded until assigned.
 //  4. The payer is credited with everything the others owe on that bill.
+//  5. A recorded payment moves the payer's balance up and the receiver's down by its amount.
 
 // Distribute `total` across `weights` proportionally, using the largest-remainder method.
 // Result always sums to `total` when the sum of weights is > 0; otherwise all zeros.
@@ -84,10 +85,13 @@ export function computeBill(bill, items, order) {
   };
 }
 
-// bills: [{id, paid_by, tax, tip, fees}]; itemsByBill: {billId: [items]}; order: traveler ids
+// bills: [{id, paid_by, tax, tip, fees}]; itemsByBill: {billId: [items]}; order: traveler ids;
+// payments: [{from_id, to_id, amount}] money already handed over to settle up.
 // Returns net (positive = is owed money, negative = owes), owed (what each person's share adds up to),
-// paid (what each person fronted, counting only assigned amounts) and `noPayer` (bills skipped).
-export function balances(bills, itemsByBill, order) {
+// paid (what each person is out of pocket: bills they fronted, counting only assigned amounts, plus
+// payments they made, minus payments they received) and `noPayer` (bills skipped).
+// net is always paid - owed.
+export function balances(bills, itemsByBill, order, payments = []) {
   const net = Object.fromEntries(order.map((id) => [id, 0]));
   const owed = Object.fromEntries(order.map((id) => [id, 0]));
   const paid = Object.fromEntries(order.map((id) => [id, 0]));
@@ -106,6 +110,15 @@ export function balances(bills, itemsByBill, order) {
     }
     net[b.paid_by] += c.owedTotal;
     paid[b.paid_by] += c.owedTotal;
+  }
+
+  for (const p of payments) {
+    const amount = p.amount || 0;
+    if (amount <= 0 || p.from_id === p.to_id || !(p.from_id in net) || !(p.to_id in net)) continue;
+    net[p.from_id] += amount;
+    paid[p.from_id] += amount;
+    net[p.to_id] -= amount;
+    paid[p.to_id] -= amount;
   }
   return { net, owed, paid, noPayer };
 }

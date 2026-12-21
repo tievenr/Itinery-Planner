@@ -43,6 +43,7 @@ function newTripForm() {
     submitLabel: 'Create trip',
     fields: [
       { name: 'name', label: 'Trip name', type: 'text', required: true, placeholder: 'e.g. Lisbon long weekend' },
+      { name: 'me', label: 'Your name', type: 'text', required: true, value: store.savedName(), maxlength: 40 },
       { name: 'destination', label: 'Destination', type: 'text' },
       { name: 'start', label: 'Start date', type: 'date', half: true },
       { name: 'end', label: 'End date', type: 'date', half: true },
@@ -54,7 +55,13 @@ function newTripForm() {
       if (!/^[A-Za-z]{3}$/.test(v.currency)) throw new Error('Use a 3-letter currency code such as USD, EUR or JPY.');
       const res = await api.createTrip({ ...v, currency: v.currency.toUpperCase() });
       store.rememberTrip({ id: res.trip_id, code: res.code, name: v.name, destination: v.destination });
-      store.open(res.trip_id, res.code); // keep the new code in memory even if browser storage is blocked
+      await store.open(res.trip_id, res.code); // also keeps the new code in memory if browser storage is blocked
+      // the creator is the first traveler, and this device is them
+      if (store.state.status === 'ready' && store.state.tripId === res.trip_id && v.me) {
+        const t = store.upsert('travelers', { name: v.me, color: store.PALETTE[0], sort_order: 0, archived: false });
+        store.setMe(t.id);
+        store.setName(v.me);
+      }
       go(tripPath(res.trip_id, 'setup'));
     },
   });

@@ -1,5 +1,6 @@
 -- Trip Planner: schema
 -- Run this first in the Supabase SQL editor, then run functions.sql.
+-- Safe to run again after an update: it only adds what is missing.
 -- Money is stored as integer minor units (cents).
 
 create extension if not exists pgcrypto with schema extensions;
@@ -100,6 +101,18 @@ create table if not exists public.bill_items (
   shared_by uuid[] not null default '{}'
 );
 
+-- Money handed over to settle up: from_id paid to_id.
+create table if not exists public.payments (
+  id        uuid primary key default gen_random_uuid(),
+  trip_id   uuid not null references public.trips(id) on delete cascade,
+  from_id   uuid not null references public.travelers(id) on delete cascade,
+  to_id     uuid not null references public.travelers(id) on delete cascade,
+  amount    bigint not null default 0,
+  currency  text,
+  paid_date date,
+  note      text
+);
+
 create index if not exists travelers_trip_idx    on public.travelers(trip_id);
 create index if not exists days_trip_idx         on public.days(trip_id);
 create index if not exists activities_trip_idx   on public.activities(trip_id);
@@ -108,6 +121,7 @@ create index if not exists budget_items_trip_idx on public.budget_items(trip_id)
 create index if not exists bookings_trip_idx     on public.bookings(trip_id);
 create index if not exists bills_trip_idx        on public.bills(trip_id);
 create index if not exists bill_items_bill_idx   on public.bill_items(bill_id);
+create index if not exists payments_trip_idx     on public.payments(trip_id);
 
 -- Lock the tables: no direct access for the public API roles.
 -- All reads/writes go through SECURITY DEFINER functions (functions.sql).
@@ -119,5 +133,6 @@ alter table public.budget_items enable row level security;
 alter table public.bookings     enable row level security;
 alter table public.bills        enable row level security;
 alter table public.bill_items   enable row level security;
+alter table public.payments     enable row level security;
 
 revoke all on all tables in schema public from anon, authenticated;

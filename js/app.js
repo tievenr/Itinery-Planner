@@ -1,10 +1,11 @@
 // App entry: boot, routing, shell (top bar + navigation), and re-rendering on store changes.
 
-import { h, mount, icon, openForm, toast } from './lib/dom.js';
+import { h, mount, icon } from './lib/dom.js';
 import * as store from './store.js';
 import { initApi } from './api.js';
 import { currentTheme, toggleTheme } from './theme.js';
 import { parseHash, tripPath, PAGE_KEYS } from './router.js';
+import { openWho } from './who.js';
 import * as home from './pages/home.js';
 import * as setup from './pages/setup.js';
 import * as itinerary from './pages/itinerary.js';
@@ -25,11 +26,19 @@ const PAGES = {
 let apiStatus = null;
 let current = null;      // { kind: 'home' | 'trip' | 'code', tripId, page, message }
 let mountedPage = null;  // page module currently rendered
-let namePrompted = false;
+const whoAsked = new Set(); // trips that already showed "which one are you?" this session
 let drawQueued = false;
 let deferred = false;
 
 // ---------- shell ----------
+
+function whoButton() {
+  const m = store.me();
+  const label = m ? m.name : store.meChoice() === store.GUEST ? 'Just looking' : 'Who are you?';
+  return h('button', { class: 'btn ghost sm', title: 'Who you are on this trip', onClick: openWho },
+    m ? h('span', { class: 'dot-sw', style: { '--swatch': m.color || '#7b8190' } }) : icon('user'),
+    label);
+}
 
 function topbar(tripName) {
   const dark = currentTheme() === 'dark';
@@ -39,9 +48,7 @@ function topbar(tripName) {
     h('span', { class: 'spacer' }),
     store.state.offline ? h('span', { class: 'chip warn', title: 'Showing the last data we loaded' }, 'Offline') : null,
     store.state.pending > 0 ? h('span', { class: 'muted small' }, 'Saving…') : null,
-    tripName ? h('button', {
-      class: 'btn ghost sm', title: 'Your display name', onClick: promptName,
-    }, icon('user'), store.getName() || 'Set name') : null,
+    tripName && store.state.status === 'ready' ? whoButton() : null,
     h('button', {
       class: 'btn ghost icon-only', title: dark ? 'Switch to light mode' : 'Switch to dark mode',
       'aria-label': 'Toggle dark mode', onClick: () => { toggleTheme(); draw(); },
@@ -58,15 +65,6 @@ function nav(tripId, active) {
 
 function frame(content, tripName) {
   mount(appEl, h('div', { class: 'app' }, topbar(tripName), content));
-}
-
-function promptName(force = true) {
-  openForm({
-    title: 'Your name',
-    submitLabel: 'Save',
-    fields: [{ name: 'name', label: 'Display name (shown on edits and as the default payer)', type: 'text', value: store.getName(), required: true, maxlength: 40 }],
-    onSubmit: ({ name }) => { store.setName(name); draw(); },
-  });
 }
 
 // ---------- drawing ----------
@@ -130,9 +128,9 @@ function draw() {
     mount(root, h('div', { class: 'banner danger' }, 'Something went wrong showing this page: ' + e.message));
   }
 
-  if (!namePrompted && !store.getName()) {
-    namePrompted = true;
-    promptName();
+  if (store.needsWho() && !whoAsked.has(current.tripId)) {
+    whoAsked.add(current.tripId);
+    openWho();
   }
 }
 

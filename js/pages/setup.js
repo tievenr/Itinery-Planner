@@ -82,6 +82,7 @@ function travelersCard() {
       ? h('div', { class: 'list' }, active.map((t) => h('div', { class: 'transfer' },
         h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }),
         h('span', null, t.name),
+        store.isMe(t.id) ? h('span', { class: 'chip' }, 'You') : null,
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn ghost sm icon-only', title: 'Edit', 'aria-label': `Edit ${t.name}`, onClick: () => travelerForm(t) }, icon('edit')))))
       : h('div', { class: 'empty' }, 'Add the people on this trip. The bill splitter and budget use this list.'),
@@ -109,10 +110,11 @@ function travelerForm(t) {
 
 function removeTraveler(t) {
   const inBills = store.state.bills.some((b) => b.paid_by === t.id)
-    || store.state.bill_items.some((i) => (i.shared_by || []).includes(t.id));
+    || store.state.bill_items.some((i) => (i.shared_by || []).includes(t.id))
+    || store.state.payments.some((p) => p.from_id === t.id || p.to_id === t.id);
   if (inBills) {
     store.upsert('travelers', { id: t.id, archived: true });
-    toast(`${t.name} was removed from the list but kept for past bills.`);
+    toast(`${t.name} was removed from the list but kept for past bills and payments.`);
   } else {
     store.remove('travelers', t.id);
   }

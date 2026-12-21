@@ -6,7 +6,7 @@ Static site (no build step) on GitHub Pages, with a free Supabase project as the
 - **Itinerary**: day tabs, ordered activities (time, category, cost, notes, link), and a map with pins.
 - **Budget**: planned vs spent by category and by day.
 - **Bookings**: flights, stays, reservations, with tap-to-copy confirmation numbers.
-- **Splitter**: bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip.
+- **Splitter**: bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip, with "Mark paid" to record money that has changed hands.
 - **Trip**: details, travelers, share link, duplicate as template, JSON export / import.
 - Light and dark mode (follows your system, with a toggle). Works on phones.
 
@@ -14,7 +14,10 @@ Static site (no build step) on GitHub Pages, with a free Supabase project as the
 
 Creating a trip generates a trip id and an edit code. The share link looks like
 `https://you.github.io/repo/#/t/<trip-id>/itinerary?k=<code>`. Anyone with the link can view and edit.
-There are no accounts: each person enters a display name, which is stored in their browser and shown on edits.
+There are no accounts: the first time someone opens a trip they pick themselves from the traveler list
+(or add themselves, or choose "Just looking"). The choice is stored in their browser, shown on edits, and used
+as the default payer and for the "you owe / you're owed" summary in the splitter. Whoever creates a trip is
+added as its first traveler.
 The code is stored in the link's `#` fragment, so it is never sent to GitHub's servers.
 
 The database tables are locked down. The browser can only call functions in `supabase/functions.sql`,
@@ -29,6 +32,10 @@ to be public.
 2. Open **SQL Editor**, paste the contents of `supabase/schema.sql`, and run it.
 3. Paste and run `supabase/functions.sql`.
 4. Open **Project Settings → API** and copy the **Project URL** and the **anon public** key.
+
+**Updating an existing project:** when a new version changes anything under `supabase/`, run `schema.sql` and then
+`functions.sql` again in the SQL Editor. Both are safe to re-run and keep your data. Until you do, features that
+need the change show a "database needs an update" message; everything else keeps working.
 
 ### 2. Configure the app
 
@@ -71,8 +78,9 @@ You can also open a trip from a link with **Open with link** on the home screen.
 ## Using the pieces
 
 - **Map pins**: edit an activity, then tap the map, or paste coordinates (`38.7139, -9.1394`) or a full Google / Apple / OpenStreetMap link. Short links (maps.app.goo.gl) don't contain coordinates and can't be read. There is no place search.
-- **Splitter**: New bill, pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
-- **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings and bills are not copied.
+- **Splitter**: **Quick split** is for one amount shared equally: enter what it was, the amount, who paid and who it is split between. For anything else use **Itemised bill**: pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
+- **Settling up**: when someone pays what they owe, tap **Mark paid** on that row (lower the amount for a part payment). Recorded payments are listed under the bills and can be removed if entered by mistake.
+- **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings, bills and payments are not copied.
 - **Export / import**: Trip → Backup exports a JSON file. **Import file** on the home screen always creates a new trip (new link and code); it never overwrites an existing one.
 
 ## Project layout
@@ -82,6 +90,7 @@ index.html              entry point
 config.example.js       copy to config.js
 css/                    base.css (tokens, shell), components.css
 js/app.js               boot, routing, shell, re-rendering
+js/who.js               "which one are you?" picker
 js/api.js               Supabase calls and live-sync channel
 js/store.js             client state, optimistic writes, selectors
 js/pages/               home, setup, itinerary, budget, bookings, splitter
@@ -97,7 +106,7 @@ Run the tests with `node tests/split.test.mjs` (Node 18+).
 
 - **Money** is stored as integer minor units (cents) and the split always adds up to the exact bill total. Each money column also has a currency field, so mixed currencies can be added later without a schema change. For now one currency applies to the whole trip.
 - **Live updates** use Supabase Broadcast: after a save, other open copies refetch. There is also a 30-second refresh as a fallback. Edits are last-write-wins per field.
-- **Anyone with the link can edit** and can type any display name. That's fine for friends and family; don't share the link publicly.
+- **Anyone with the link can edit** and can pick any traveler as themselves. That's fine for friends and family; don't share the link publicly.
 - **Anyone who finds your site can create trips** (and so use some of your free database space). Per-trip row limits are enforced in the database. If you ever see abuse, rotate the anon key in Supabase and update `config.js`.
 - **Map tiles** come from OpenStreetMap's public tile server, which is fine for personal use.
 

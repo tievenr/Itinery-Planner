@@ -253,6 +253,16 @@ table.t tfoot td { font-weight: 600; background: var(--surface-2); }
 .dot-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--swatch, var(--c-other)); margin-right: 6px; }
 .transfer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .transfer .amt { margin-left: auto; font-weight: 600; }
+.you-tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 0.75rem; font-weight: 600; }
+.you-card { display: grid; gap: 8px; }
+.you-amt { font-size: 1.25rem; font-weight: 700; }
+.you-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.you-line .amt { margin-left: auto; font-weight: 600; }
+
+/* ---------- Who are you ---------- */
+.who-row { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 46px; padding: 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.who-row:hover { background: var(--surface-2); }
+.who-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- Home ---------- */
 .home { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }

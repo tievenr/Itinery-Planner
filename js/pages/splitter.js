@@ -1,5 +1,6 @@
 // Bill splitter. Items are assigned to the people who shared them; tax, tip and fees are
-// split in proportion to each person's item subtotal. Balances roll up across all bills.
+// split in proportion to each person's item subtotal. Balances roll up across all bills,
+// less any payments already recorded between people.
 
 import { h, icon, iconButton, openForm, toast, confirmDialog } from '../lib/dom.js';
 import * as store from '../store.js';
@@ -27,6 +28,7 @@ export function render(root) {
 }
 
 const nameOf = (id) => store.traveler(id)?.name || 'Former traveler';
+const youTag = (id) => (store.isMe(id) ? h('span', { class: 'you-tag' }, 'you') : null);
 const swatchOf = (id) => store.traveler(id)?.color || '#7b8190';
 const orderIds = () => store.allTravelers().map((t) => t.id);
 
@@ -37,18 +39,21 @@ function listView() {
   const bills = [...store.state.bills].sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
   const itemsMap = store.itemsByBill();
   const order = orderIds();
-  const { net, owed, paid, noPayer } = balances(bills, itemsMap, order);
+  const payments = [...store.state.payments].sort((a, b) => String(b.paid_date || '').localeCompare(String(a.paid_date || '')));
+  const { net, owed, paid, noPayer } = balances(bills, itemsMap, order, payments);
   const transfers = settle(net);
-  const people = store.allTravelers().filter((t) => !t.archived || owed[t.id] || paid[t.id]);
+  const people = store.allTravelers().filter((t) => !t.archived || owed[t.id] || paid[t.id] || net[t.id]);
 
   return h('div', null,
     h('div', { class: 'page-head' },
       h('h1', null, 'Splitter'),
-      h('button', { class: 'btn primary', onClick: newBill }, icon('plus'), 'New bill')),
+      h('button', { class: 'btn primary', onClick: quickSplit }, icon('plus'), 'Quick split'),
+      h('button', { class: 'btn', onClick: newBill }, 'Itemised bill')),
     h('div', { class: 'stack' },
       store.activeTravelers().length < 2
         ? h('div', { class: 'banner' }, 'Add at least two travelers on the ', h('a', { href: tripPath(store.state.tripId, 'setup') }, 'Trip page'), ' to split bills.')
         : null,
+      bills.length ? youCard(net, transfers, cur) : null,
       noPayer.length ? h('div', { class: 'banner' }, `${noPayer.length} bill${noPayer.length > 1 ? 's have' : ' has'} no payer and ${noPayer.length > 1 ? 'are' : 'is'} left out of the balances: ${noPayer.map((b) => b.title).join(', ')}.`) : null,
 
       h('div', null,
@@ -57,7 +62,7 @@ function listView() {
           ? h('div', { class: 'table-wrap' }, h('table', { class: 't' },
             h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', { class: 'r' }, 'Their share'), h('th', { class: 'r' }, 'Paid'), h('th', { class: 'r' }, 'Balance'))),
             h('tbody', null, people.map((t) => h('tr', null,
-              h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name),
+              h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name, youTag(t.id)),
               h('td', { class: 'r num' }, fmt(owed[t.id], cur)),
               h('td', { class: 'r num' }, fmt(paid[t.id], cur)),
               h('td', { class: `r num ${net[t.id] > 0 ? 'pos' : net[t.id] < 0 ? 'neg' : ''}` }, (net[t.id] > 0 ? '+' : '') + fmt(net[t.id], cur)))))))
@@ -70,14 +75,73 @@ function listView() {
             h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from) } }), h('strong', null, nameOf(t.from))),
             h('span', { class: 'muted' }, 'pays'),
             h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.to) } }), h('strong', null, nameOf(t.to))),
-            h('span', { class: 'amt num' }, fmt(t.amount, cur)))))
+            h('span', { class: 'amt num' }, fmt(t.amount, cur)),
+            markPaidButton(t))))
           : h('div', { class: 'empty' }, 'Everyone is settled up.')) : null,
 
       h('div', null,
         h('div', { class: 'section-head' }, h('h2', null, 'Bills')),
         bills.length
           ? h('div', { class: 'list' }, bills.map((b) => billRow(b, itemsMap[b.id] || [], order, cur)))
-          : h('div', { class: 'empty' }, 'No bills yet. Add one for a meal, a taxi or anything bought together.'))));
+          : h('div', { class: 'empty' }, 'No bills yet. Use Quick split for one amount shared equally, or Itemised bill when people had different things.')),
+
+      payments.length ? h('div', null,
+        h('div', { class: 'section-head' }, h('h2', null, 'Payments')),
+        h('div', { class: 'list' }, payments.map((p) => paymentRow(p, cur)))) : null));
+}
+
+// ---------- settling up ----------
+
+function markPaidButton(t) {
+  return h('button', { type: 'button', class: 'btn sm', onClick: () => markPaid(t) }, icon('check'), 'Mark paid');
+}
+
+// Record that money changed hands. The amount can be lowered for a part payment.
+function markPaid(t) {
+  const cur = store.cur();
+  openForm({
+    title: `${nameOf(t.from)} paid ${nameOf(t.to)}`,
+    submitLabel: 'Record payment',
+    fields: [
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', value: t.amount, currency: cur, half: true },
+      { name: 'paid_date', label: 'Date', type: 'date', value: todayISO(), half: true },
+    ],
+    onSubmit: (v) => {
+      if (!(v.amount > 0)) throw new Error('Enter the amount that was paid.');
+      store.upsert('payments', { from_id: t.from, to_id: t.to, amount: v.amount, paid_date: v.paid_date });
+      toast('Payment recorded');
+    },
+  });
+}
+
+function paymentRow(p, cur) {
+  return h('div', { class: 'transfer payment' },
+    h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(p.from_id) } }), h('strong', null, nameOf(p.from_id))),
+    h('span', { class: 'muted' }, 'paid'),
+    h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(p.to_id) } }), h('strong', null, nameOf(p.to_id))),
+    p.paid_date ? h('span', { class: 'muted small' }, fmtDay(p.paid_date, { day: 'numeric', month: 'short' })) : null,
+    h('span', { class: 'amt num' }, fmt(p.amount, p.currency || cur)),
+    iconButton('trash', 'Remove payment', async () => {
+      if (await confirmDialog('Remove this payment? The amount will show as owed again.', { okLabel: 'Remove', title: 'Remove payment?' })) {
+        store.remove('payments', p.id);
+      }
+    }));
+}
+
+// Your own position, shown first when this device has picked a traveler.
+function youCard(net, transfers, cur) {
+  const m = store.me();
+  if (!m) return null;
+  const v = net[m.id] || 0;
+  const mine = transfers.filter((t) => t.from === m.id || t.to === m.id);
+  return h('section', { class: 'card you-card' },
+    h('div', { class: `you-amt ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}` },
+      v > 0 ? `You’re owed ${fmt(v, cur)}` : v < 0 ? `You owe ${fmt(-v, cur)}` : 'You’re settled up'),
+    mine.map((t) => h('div', { class: 'you-line' },
+      h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from === m.id ? t.to : t.from) } }),
+      t.from === m.id ? `Pay ${nameOf(t.to)}` : `${nameOf(t.from)} pays you`,
+      h('span', { class: 'amt num' }, fmt(t.amount, cur)),
+      markPaidButton(t))));
 }
 
 function billRow(b, items, order, cur) {
@@ -106,11 +170,54 @@ function newBill() {
     fields: [
       { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Dinner at Taberna', maxlength: 200 },
       { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
-      { name: 'paid_by', label: 'Paid by', type: 'select', value: people[0].id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
     ],
     onSubmit: (v) => {
       const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
       editing = row.id;
+    },
+  });
+}
+
+// One amount shared equally. Saved as an ordinary bill with a single item, so it can be
+// opened later and turned into an itemised bill.
+function quickSplit() {
+  const people = store.activeTravelers();
+  if (people.length < 2) {
+    toast('Add at least two travelers first.', 'error');
+    go(tripPath(store.state.tripId, 'setup'));
+    return;
+  }
+  const cur = store.cur();
+  const sel = new Set(people.map((t) => t.id));
+  const chips = h('div', { class: 'person-chips', role: 'group', 'aria-label': 'Split equally between' },
+    people.map((t) => {
+      const chip = h('button', {
+        type: 'button', class: 'pchip', 'aria-pressed': 'true', style: { '--swatch': t.color || '#7b8190' },
+        onClick: () => {
+          if (sel.has(t.id)) sel.delete(t.id); else sel.add(t.id);
+          chip.setAttribute('aria-pressed', sel.has(t.id) ? 'true' : 'false');
+        },
+      }, h('span', { class: 'sw' }), t.name, youTag(t.id));
+      return chip;
+    }));
+
+  openForm({
+    title: 'Quick split',
+    submitLabel: 'Split it',
+    fields: [
+      { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Taxi to the airport', maxlength: 200 },
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', currency: cur },
+      { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
+      { name: 'who', label: 'Split equally between', type: 'custom', node: chips, get: () => people.filter((t) => sel.has(t.id)).map((t) => t.id) },
+    ],
+    onSubmit: (v) => {
+      if (!(v.amount > 0)) throw new Error('Enter the amount.');
+      if (!v.who.length) throw new Error('Pick at least one person to split between.');
+      const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
+      store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: v.who });
+      toast(`${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
     },
   });
 }
@@ -213,7 +320,7 @@ function itemRow(it, people, cur) {
       people.map((t) => h('button', {
         type: 'button', class: 'pchip', 'aria-pressed': sel.has(t.id) ? 'true' : 'false', style: { '--swatch': t.color || '#7b8190' },
         onClick: () => toggle(t.id),
-      }, h('span', { class: 'sw' }), t.name)),
+      }, h('span', { class: 'sw' }), t.name, youTag(t.id))),
       h('button', { type: 'button', class: 'btn ghost sm', onClick: everyone }, people.every((p) => sel.has(p.id)) ? 'Clear' : 'Everyone')),
     unassigned && it.price ? h('div', { class: 'muted small' }, 'Nobody is assigned yet, so this item is left out of the split.') : null);
 }
@@ -231,7 +338,7 @@ function resultCard(bill, c, cur) {
     h('div', { class: 'table-wrap' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', { class: 'r' }, 'Items'), h('th', { class: 'r' }, 'Tax, tip, fees'), h('th', { class: 'r' }, 'Total'))),
       h('tbody', null, rows.map((t) => h('tr', null,
-        h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name),
+        h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name, youTag(t.id)),
         h('td', { class: 'r num' }, fmt(c.per[t.id].subtotal, cur)),
         h('td', { class: 'r num' }, fmt(c.per[t.id].extras, cur)),
         h('td', { class: 'r num', style: { fontWeight: 600 } }, fmt(c.per[t.id].total, cur))))),
