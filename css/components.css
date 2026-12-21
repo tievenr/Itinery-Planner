@@ -250,6 +250,16 @@ table.t tfoot td { font-weight: 600; background: var(--surface-2); }
 .bill-item { display: grid; gap: 8px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .bill-item.unassigned { border-color: var(--warn); }
 .bill-item .top { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; align-items: center; }
+/* assign by person: one tappable row per item */
+.assign-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.assign-row:hover { background: var(--surface-2); }
+.assign-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.assign-row .tick { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); }
+.assign-row[aria-pressed="true"] .tick { border-color: var(--accent); background: var(--accent); color: var(--accent-contrast); }
+.assign-row .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.assign-row .name { font-weight: 600; overflow-wrap: anywhere; }
+.assign-row .price { font-weight: 600; white-space: nowrap; }
+.pchip .num { margin-left: 2px; }
 .dot-sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--swatch, var(--c-other)); margin-right: 6px; }
 .transfer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .transfer .amt { margin-left: auto; font-weight: 600; }

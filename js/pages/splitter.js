@@ -15,8 +15,12 @@ import { shareLink } from '../router.js';
 
 let editing = null;
 let pendingFocus = null;
+let assignBy = 'item';  // how the open bill's items are assigned: 'item' | 'person'
+let assignWho = null;   // the person being assigned in the 'person' view
 
 export function unmount() {
+  assignBy = 'item';
+  assignWho = null;
   editing = null;
   pendingFocus = null;
 }
@@ -164,7 +168,7 @@ function billRow(b, items, order, cur) {
   const c = computeBill(b, items, order);
   return h('button', {
     class: 'trip-link', style: { width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit' },
-    onClick: () => { editing = b.id; store.notify(); },
+    onClick: () => { editing = b.id; assignBy = 'item'; store.notify(); },
   },
   h('div', { class: 'meta' },
     h('div', null, b.title),
@@ -192,6 +196,7 @@ function newBill() {
     onSubmit: (v) => {
       const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', tax: 0, tip: 0, fees: 0 });
       editing = row.id;
+      assignBy = 'item';
     },
   });
 }
@@ -330,9 +335,15 @@ function editorView(billId) {
       h('div', null,
         h('div', { class: 'section-head' },
           h('h2', null, 'Items'),
-          h('button', { class: 'btn sm', onClick: () => addItem(bill, items) }, icon('plus'), 'Add item')),
+          h('button', { class: 'btn sm', onClick: () => { assignBy = 'item'; addItem(bill, items); } }, icon('plus'), 'Add item')),
         items.length
-          ? h('div', { class: 'list' }, items.map((it) => itemRow(it, people, cur)))
+          ? h('div', { class: 'stack-sm' },
+            h('div', null, h('div', { class: 'seg', role: 'group', 'aria-label': 'Assign items' },
+              h('button', { type: 'button', 'aria-pressed': assignBy === 'item' ? 'true' : 'false', onClick: () => { assignBy = 'item'; store.notify(); } }, 'By item'),
+              h('button', { type: 'button', 'aria-pressed': assignBy === 'person' ? 'true' : 'false', onClick: () => { assignBy = 'person'; store.notify(); } }, 'By person'))),
+            assignBy === 'person'
+              ? byPersonView(items, people, c, cur)
+              : h('div', { class: 'list' }, items.map((it) => itemRow(it, people, cur))))
           : h('div', { class: 'empty' }, 'Add each item and tap who shared it. Tap “Everyone” for things split by all.')),
 
       h('section', { class: 'card stack' },
@@ -373,6 +384,41 @@ function itemRow(it, people, cur) {
       }, h('span', { class: 'sw' }), t.name, youTag(t.id))),
       h('button', { type: 'button', class: 'btn ghost sm', onClick: everyone }, people.every((p) => sel.has(p.id)) ? 'Clear' : 'Everyone')),
     unassigned && it.price ? h('div', { class: 'muted small' }, 'Nobody is assigned yet, so this item is left out of the split.') : null);
+}
+
+// Assign by person: pick someone, then tap everything they had.
+function byPersonView(items, people, c, cur) {
+  if (!people.length) return h('div', { class: 'empty' }, 'Add travelers in Settings first.');
+  if (!people.some((t) => t.id === assignWho)) assignWho = (store.me() || people[0]).id;
+  const who = people.find((t) => t.id === assignWho);
+
+  return h('div', { class: 'stack-sm' },
+    h('div', { class: 'person-chips', role: 'group', 'aria-label': 'Who to assign' },
+      people.map((t) => h('button', {
+        type: 'button', class: 'pchip', 'aria-pressed': t.id === assignWho ? 'true' : 'false', style: { '--swatch': t.color || '#7b8190' },
+        onClick: () => { assignWho = t.id; store.notify(); },
+      }, h('span', { class: 'sw' }), t.name, youTag(t.id), h('span', { class: 'num muted small' }, fmt(c.per[t.id]?.subtotal || 0, cur))))),
+    h('p', { class: 'muted small' }, `Tap what ${store.isMe(who.id) ? 'you' : who.name} had. Tap again to take it off. An item several people tap is split equally between them.`),
+    h('div', { class: 'list' }, items.map((it) => {
+      const sharers = (it.shared_by || []).map((id) => store.traveler(id)).filter(Boolean);
+      const on = sharers.some((t) => t.id === who.id);
+      return h('button', {
+        type: 'button', class: 'assign-row', 'aria-pressed': on ? 'true' : 'false',
+        'aria-label': `${it.name || 'Unnamed item'}, ${fmt(it.price || 0, cur)}${on ? `, assigned to ${who.name}` : ''}`,
+        onClick: () => {
+          const ids = it.shared_by || [];
+          store.upsert('bill_items', { id: it.id, shared_by: on ? ids.filter((id) => id !== who.id) : [...ids, who.id] });
+        },
+      },
+      h('span', { class: 'tick' }, on ? icon('check', 18) : null),
+      h('span', { class: 'what' },
+        h('span', { class: 'name' }, it.name || 'Unnamed item'),
+        h('span', { class: 'muted small' }, sharers.length
+          ? [sharers.map((t) => h('span', { class: 'dot-sw', title: t.name, style: { '--swatch': t.color || '#7b8190' } })),
+            sharers.length === 1 ? sharers[0].name : `split ${sharers.length} ways`]
+          : 'Nobody yet')),
+      h('span', { class: 'num price' }, fmt(it.price || 0, cur)));
+    })));
 }
 
 function addItem(bill, items) {
