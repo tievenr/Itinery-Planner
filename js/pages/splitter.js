@@ -27,6 +27,7 @@ export function render(root) {
 }
 
 const nameOf = (id) => store.traveler(id)?.name || 'Former traveler';
+const youTag = (id) => (store.isMe(id) ? h('span', { class: 'you-tag' }, 'you') : null);
 const swatchOf = (id) => store.traveler(id)?.color || '#7b8190';
 const orderIds = () => store.allTravelers().map((t) => t.id);
 
@@ -49,6 +50,7 @@ function listView() {
       store.activeTravelers().length < 2
         ? h('div', { class: 'banner' }, 'Add at least two travelers on the ', h('a', { href: tripPath(store.state.tripId, 'setup') }, 'Trip page'), ' to split bills.')
         : null,
+      bills.length ? youCard(net, transfers, cur) : null,
       noPayer.length ? h('div', { class: 'banner' }, `${noPayer.length} bill${noPayer.length > 1 ? 's have' : ' has'} no payer and ${noPayer.length > 1 ? 'are' : 'is'} left out of the balances: ${noPayer.map((b) => b.title).join(', ')}.`) : null,
 
       h('div', null,
@@ -57,7 +59,7 @@ function listView() {
           ? h('div', { class: 'table-wrap' }, h('table', { class: 't' },
             h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', { class: 'r' }, 'Their share'), h('th', { class: 'r' }, 'Paid'), h('th', { class: 'r' }, 'Balance'))),
             h('tbody', null, people.map((t) => h('tr', null,
-              h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name),
+              h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name, youTag(t.id)),
               h('td', { class: 'r num' }, fmt(owed[t.id], cur)),
               h('td', { class: 'r num' }, fmt(paid[t.id], cur)),
               h('td', { class: `r num ${net[t.id] > 0 ? 'pos' : net[t.id] < 0 ? 'neg' : ''}` }, (net[t.id] > 0 ? '+' : '') + fmt(net[t.id], cur)))))))
@@ -78,6 +80,21 @@ function listView() {
         bills.length
           ? h('div', { class: 'list' }, bills.map((b) => billRow(b, itemsMap[b.id] || [], order, cur)))
           : h('div', { class: 'empty' }, 'No bills yet. Add one for a meal, a taxi or anything bought together.'))));
+}
+
+// Your own position, shown first when this device has picked a traveler.
+function youCard(net, transfers, cur) {
+  const m = store.me();
+  if (!m) return null;
+  const v = net[m.id] || 0;
+  const mine = transfers.filter((t) => t.from === m.id || t.to === m.id);
+  return h('section', { class: 'card you-card' },
+    h('div', { class: `you-amt ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}` },
+      v > 0 ? `You’re owed ${fmt(v, cur)}` : v < 0 ? `You owe ${fmt(-v, cur)}` : 'You’re settled up'),
+    mine.map((t) => h('div', { class: 'you-line' },
+      h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from === m.id ? t.to : t.from) } }),
+      t.from === m.id ? `Pay ${nameOf(t.to)}` : `${nameOf(t.from)} pays you`,
+      h('span', { class: 'amt num' }, fmt(t.amount, cur)))));
 }
 
 function billRow(b, items, order, cur) {
@@ -106,7 +123,7 @@ function newBill() {
     fields: [
       { name: 'title', label: 'What was it?', type: 'text', required: true, placeholder: 'e.g. Dinner at Taberna', maxlength: 200 },
       { name: 'bill_date', label: 'Date', type: 'date', value: todayISO(), half: true },
-      { name: 'paid_by', label: 'Paid by', type: 'select', value: people[0].id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
+      { name: 'paid_by', label: 'Paid by', type: 'select', value: (store.me() || people[0]).id, half: true, options: people.map((t) => ({ value: t.id, label: t.name })) },
     ],
     onSubmit: (v) => {
       const row = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, tax: 0, tip: 0, fees: 0 });
@@ -213,7 +230,7 @@ function itemRow(it, people, cur) {
       people.map((t) => h('button', {
         type: 'button', class: 'pchip', 'aria-pressed': sel.has(t.id) ? 'true' : 'false', style: { '--swatch': t.color || '#7b8190' },
         onClick: () => toggle(t.id),
-      }, h('span', { class: 'sw' }), t.name)),
+      }, h('span', { class: 'sw' }), t.name, youTag(t.id))),
       h('button', { type: 'button', class: 'btn ghost sm', onClick: everyone }, people.every((p) => sel.has(p.id)) ? 'Clear' : 'Everyone')),
     unassigned && it.price ? h('div', { class: 'muted small' }, 'Nobody is assigned yet, so this item is left out of the split.') : null);
 }
@@ -231,7 +248,7 @@ function resultCard(bill, c, cur) {
     h('div', { class: 'table-wrap' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, 'Person'), h('th', { class: 'r' }, 'Items'), h('th', { class: 'r' }, 'Tax, tip, fees'), h('th', { class: 'r' }, 'Total'))),
       h('tbody', null, rows.map((t) => h('tr', null,
-        h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name),
+        h('td', null, h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }), t.name, youTag(t.id)),
         h('td', { class: 'r num' }, fmt(c.per[t.id].subtotal, cur)),
         h('td', { class: 'r num' }, fmt(c.per[t.id].extras, cur)),
         h('td', { class: 'r num', style: { fontWeight: 600 } }, fmt(c.per[t.id].total, cur))))),

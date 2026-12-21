@@ -31,11 +31,16 @@ function lsSet(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
 }
 
-export function getName() {
+// The name typed on this device, kept as a suggestion for the next trip.
+export function savedName() {
   try { return localStorage.getItem('tp_name') || ''; } catch { return ''; }
 }
 export function setName(name) {
   try { localStorage.setItem('tp_name', name); } catch { /* ignore */ }
+}
+// Shown on edits: the traveler picked for this trip, else the name last typed on this device.
+export function getName() {
+  return me()?.name || savedName();
 }
 export function getRecent() {
   return lsGet('tp_trips', []).sort((a, b) => (b.opened || 0) - (a.opened || 0));
@@ -53,6 +58,39 @@ export function savedCode(id) {
   const t = lsGet('tp_trips', []).find((x) => x.id === id);
   return t ? t.code : null;
 }
+
+// ---------- who am I (per trip, per browser; not a login) ----------
+
+export const GUEST = 'guest'; // chose "Just looking"
+const memMe = {};             // fallback when browser storage is blocked
+
+// A traveler id, GUEST, or null when nothing has been chosen for this trip yet.
+export function meChoice(tripId = state.tripId) {
+  if (!tripId) return null;
+  return memMe[tripId] || lsGet('tp_trips', []).find((t) => t.id === tripId)?.me || null;
+}
+
+export function setMe(value, tripId = state.tripId) {
+  if (!tripId) return;
+  memMe[tripId] = value;
+  const list = lsGet('tp_trips', []);
+  const t = list.find((x) => x.id === tripId);
+  if (t) { t.me = value; lsSet('tp_trips', list); }
+  notify();
+}
+
+// The traveler this person picked, or null (not chosen, just looking, or removed since).
+export function me() {
+  const c = meChoice();
+  if (!c || c === GUEST) return null;
+  const t = state.travelers.find((x) => x.id === c);
+  return t && !t.archived ? t : null;
+}
+
+export const isMe = (id) => !!id && me()?.id === id;
+
+// True when the open trip should ask "which one are you?"
+export const needsWho = () => state.status === 'ready' && meChoice() !== GUEST && !me();
 
 // ---------- subscriptions ----------
 

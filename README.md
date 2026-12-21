@@ -14,7 +14,10 @@ Static site (no build step) on GitHub Pages, with a free Supabase project as the
 
 Creating a trip generates a trip id and an edit code. The share link looks like
 `https://you.github.io/repo/#/t/<trip-id>/itinerary?k=<code>`. Anyone with the link can view and edit.
-There are no accounts: each person enters a display name, which is stored in their browser and shown on edits.
+There are no accounts: the first time someone opens a trip they pick themselves from the traveler list
+(or add themselves, or choose "Just looking"). The choice is stored in their browser, shown on edits, and used
+as the default payer and for the "you owe / you're owed" summary in the splitter. Whoever creates a trip is
+added as its first traveler.
 The code is stored in the link's `#` fragment, so it is never sent to GitHub's servers.
 
 The database tables are locked down. The browser can only call functions in `supabase/functions.sql`,
@@ -82,6 +85,7 @@ index.html              entry point
 config.example.js       copy to config.js
 css/                    base.css (tokens, shell), components.css
 js/app.js               boot, routing, shell, re-rendering
+js/who.js               "which one are you?" picker
 js/api.js               Supabase calls and live-sync channel
 js/store.js             client state, optimistic writes, selectors
 js/pages/               home, setup, itinerary, budget, bookings, splitter
@@ -97,7 +101,7 @@ Run the tests with `node tests/split.test.mjs` (Node 18+).
 
 - **Money** is stored as integer minor units (cents) and the split always adds up to the exact bill total. Each money column also has a currency field, so mixed currencies can be added later without a schema change. For now one currency applies to the whole trip.
 - **Live updates** use Supabase Broadcast: after a save, other open copies refetch. There is also a 30-second refresh as a fallback. Edits are last-write-wins per field.
-- **Anyone with the link can edit** and can type any display name. That's fine for friends and family; don't share the link publicly.
+- **Anyone with the link can edit** and can pick any traveler as themselves. That's fine for friends and family; don't share the link publicly.
 - **Anyone who finds your site can create trips** (and so use some of your free database space). Per-trip row limits are enforced in the database. If you ever see abuse, rotate the anon key in Supabase and update `config.js`.
 - **Map tiles** come from OpenStreetMap's public tile server, which is fine for personal use.
 

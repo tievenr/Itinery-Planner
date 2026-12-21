@@ -82,6 +82,7 @@ function travelersCard() {
       ? h('div', { class: 'list' }, active.map((t) => h('div', { class: 'transfer' },
         h('span', { class: 'dot-sw', style: { '--swatch': t.color || '#7b8190' } }),
         h('span', null, t.name),
+        store.isMe(t.id) ? h('span', { class: 'chip' }, 'You') : null,
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn ghost sm icon-only', title: 'Edit', 'aria-label': `Edit ${t.name}`, onClick: () => travelerForm(t) }, icon('edit')))))
       : h('div', { class: 'empty' }, 'Add the people on this trip. The bill splitter and budget use this list.'),
