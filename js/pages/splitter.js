@@ -7,11 +7,10 @@ import * as store from '../store.js';
 import { fmt, parse as parseMoney, toInput } from '../lib/money.js';
 import { fmtDay, todayISO } from '../lib/dates.js';
 import { computeBill, balances, settle } from '../lib/split.js';
-import { go, tripPath } from '../router.js';
+import { go, tripPath, shareLink } from '../router.js';
 import { CATEGORIES, catLabel, safeCat } from '../lib/cats.js';
 import { settleSummary } from '../lib/summary.js';
 import { shareText, hasShareSheet } from '../share.js';
-import { shareLink } from '../router.js';
 
 let editing = null;
 let pendingFocus = null;
@@ -28,6 +27,17 @@ export function unmount() {
 export function render(root) {
   if (editing && !store.state.bills.some((b) => b.id === editing)) editing = null;
   root.append(editing ? editorView(editing) : listView());
+  focusPending(root);
+}
+
+// The standalone bill screen reuses the editor pieces below and drives this state.
+export function setAssign(by, who) {
+  assignBy = by;
+  if (who !== undefined) assignWho = who;
+}
+
+// Put the cursor in an item that was just added.
+export function focusPending(root) {
   if (pendingFocus) {
     const el = root.querySelector(`[data-item="${pendingFocus}"]`);
     pendingFocus = null;
@@ -87,7 +97,7 @@ function listView() {
               tripName: store.state.trip?.name,
               transfers: transfers.map((t) => ({ from: nameOf(t.from), to: nameOf(t.to), amount: fmt(t.amount, cur) })),
               shares: people.filter((t) => owed[t.id] > 0).map((t) => ({ name: t.name, amount: fmt(owed[t.id], cur) })),
-              link: shareLink(store.state.tripId, store.state.code),
+              link: shareLink(store.state.tripId, store.state.code, store.state.kind),
             }), 'Summary copied. Paste it into the group chat.'),
           }, icon(hasShareSheet() ? 'link' : 'copy'), hasShareSheet() ? 'Share summary' : 'Copy summary')),
         transfers.length
@@ -112,7 +122,7 @@ function listView() {
 
 // ---------- settling up ----------
 
-function markPaidButton(t) {
+export function markPaidButton(t) {
   return h('button', { type: 'button', class: 'btn sm', onClick: () => markPaid(t) }, icon('check'), 'Mark paid');
 }
 
@@ -134,7 +144,7 @@ function markPaid(t) {
   });
 }
 
-function paymentRow(p, cur) {
+export function paymentRow(p, cur) {
   return h('div', { class: 'transfer payment' },
     h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(p.from_id) } }), h('strong', null, nameOf(p.from_id))),
     h('span', { class: 'muted' }, 'paid'),
@@ -149,7 +159,7 @@ function paymentRow(p, cur) {
 }
 
 // Your own position, shown first when this device has picked a traveler.
-function youCard(net, transfers, cur) {
+export function youCard(net, transfers, cur) {
   const m = store.me();
   if (!m) return null;
   const v = net[m.id] || 0;
@@ -305,15 +315,6 @@ function editorView(billId) {
     CATEGORIES.map((c) => h('option', { value: c.value }, c.label)));
   category.addEventListener('change', () => save({ category: category.value }));
 
-  // read the items at click time: a price typed a moment ago may not have been redrawn yet
-  const tipPct = (pct) => h('button', {
-    type: 'button', class: 'btn sm',
-    onClick: () => {
-      const total = store.state.bill_items.filter((i) => i.bill_id === bill.id).reduce((s, i) => s + (i.price || 0), 0);
-      save({ tip: Math.round((total * pct) / 100) });
-    },
-  }, `${pct}%`);
-
   return h('div', null,
     h('div', { class: 'page-head' },
       h('button', { class: 'btn ghost', onClick: () => { editing = null; store.notify(); } }, icon('back'), 'Bills'),
@@ -332,30 +333,46 @@ function editorView(billId) {
           h('div', { class: 'field' }, h('label', null, 'Paid by'), payer),
           h('div', { class: 'field' }, h('label', null, 'Category'), category))),
 
-      h('div', null,
-        h('div', { class: 'section-head' },
-          h('h2', null, 'Items'),
-          h('button', { class: 'btn sm', onClick: () => { assignBy = 'item'; addItem(bill, items); } }, icon('plus'), 'Add item')),
-        items.length
-          ? h('div', { class: 'stack-sm' },
-            h('div', null, h('div', { class: 'seg', role: 'group', 'aria-label': 'Assign items' },
-              h('button', { type: 'button', 'aria-pressed': assignBy === 'item' ? 'true' : 'false', onClick: () => { assignBy = 'item'; store.notify(); } }, 'By item'),
-              h('button', { type: 'button', 'aria-pressed': assignBy === 'person' ? 'true' : 'false', onClick: () => { assignBy = 'person'; store.notify(); } }, 'By person'))),
-            assignBy === 'person'
-              ? byPersonView(items, people, c, cur)
-              : h('div', { class: 'list' }, items.map((it) => itemRow(it, people, cur))))
-          : h('div', { class: 'empty' }, 'Add each item and tap who shared it. Tap “Everyone” for things split by all.')),
-
-      h('section', { class: 'card stack' },
-        h('h2', null, 'Tax, tip and fees'),
-        h('p', { class: 'muted small' }, 'Split in proportion to each person’s items.'),
-        h('div', { class: 'row' },
-          h('div', { class: 'field' }, h('label', null, 'Tax'), moneyInput(bill.tax, cur, 'Tax', (v) => save({ tax: v }))),
-          h('div', { class: 'field' }, h('label', null, 'Tip'), moneyInput(bill.tip, cur, 'Tip', (v) => save({ tip: v }))),
-          h('div', { class: 'field' }, h('label', null, 'Fees / service'), moneyInput(bill.fees, cur, 'Fees', (v) => save({ fees: v })))),
-        h('div', { class: 'form-actions' }, h('span', { class: 'muted small' }, 'Tip from items:'), tipPct(10), tipPct(15), tipPct(20))),
-
+      itemsSection(bill, items, people, c, cur),
+      extrasCard(bill, cur),
       resultCard(bill, c, cur)));
+}
+
+// The items, with the By item / By person switch.
+export function itemsSection(bill, items, people, c, cur) {
+  return h('div', null,
+    h('div', { class: 'section-head' },
+      h('h2', null, 'Items'),
+      h('button', { class: 'btn sm', onClick: () => { assignBy = 'item'; addItem(bill, items); } }, icon('plus'), 'Add item')),
+    items.length
+      ? h('div', { class: 'stack-sm' },
+        h('div', null, h('div', { class: 'seg', role: 'group', 'aria-label': 'Assign items' },
+          h('button', { type: 'button', 'aria-pressed': assignBy === 'item' ? 'true' : 'false', onClick: () => { assignBy = 'item'; store.notify(); } }, 'By item'),
+          h('button', { type: 'button', 'aria-pressed': assignBy === 'person' ? 'true' : 'false', onClick: () => { assignBy = 'person'; store.notify(); } }, 'By person'))),
+        assignBy === 'person'
+          ? byPersonView(items, people, c, cur)
+          : h('div', { class: 'list' }, items.map((it) => itemRow(it, people, cur))))
+      : h('div', { class: 'empty' }, 'Add each item and tap who shared it. Tap “Everyone” for things split by all.'));
+}
+
+export function extrasCard(bill, cur) {
+  const save = (patch) => store.upsert('bills', { id: bill.id, ...patch });
+  // read the items at click time: a price typed a moment ago may not have been redrawn yet
+  const tipPct = (pct) => h('button', {
+    type: 'button', class: 'btn sm',
+    onClick: () => {
+      const total = store.state.bill_items.filter((i) => i.bill_id === bill.id).reduce((s, i) => s + (i.price || 0), 0);
+      save({ tip: Math.round((total * pct) / 100) });
+    },
+  }, `${pct}%`);
+  return h('section', { class: 'card stack' },
+    h('h2', null, 'Tax, tip and fees'),
+    h('p', { class: 'muted small' }, 'Split in proportion to each person’s items.'),
+    h('div', { class: 'row' },
+      h('div', { class: 'field' }, h('label', null, 'Tax'), moneyInput(bill.tax, cur, 'Tax', (v) => save({ tax: v }))),
+      h('div', { class: 'field' }, h('label', null, 'Tip'), moneyInput(bill.tip, cur, 'Tip', (v) => save({ tip: v }))),
+      h('div', { class: 'field' }, h('label', null, 'Fees / service'), moneyInput(bill.fees, cur, 'Fees', (v) => save({ fees: v })))),
+    h('div', { class: 'form-actions' }, h('span', { class: 'muted small' }, 'Tip from items:'), tipPct(10), tipPct(15), tipPct(20)));
 }
 
 function itemRow(it, people, cur) {
@@ -388,7 +405,7 @@ function itemRow(it, people, cur) {
 
 // Assign by person: pick someone, then tap everything they had.
 function byPersonView(items, people, c, cur) {
-  if (!people.length) return h('div', { class: 'empty' }, 'Add travelers in Settings first.');
+  if (!people.length) return h('div', { class: 'empty' }, 'Add people first.');
   if (!people.some((t) => t.id === assignWho)) assignWho = (store.me() || people[0]).id;
   const who = people.find((t) => t.id === assignWho);
 
@@ -426,7 +443,7 @@ function addItem(bill, items) {
   pendingFocus = row.id;
 }
 
-function resultCard(bill, c, cur) {
+export function resultCard(bill, c, cur) {
   const rows = store.allTravelers().filter((t) => !t.archived || c.per[t.id].total > 0);
   const unassignedTotal = c.unassigned.reduce((s, i) => s + (i.price || 0), 0);
   return h('section', { class: 'stack' },

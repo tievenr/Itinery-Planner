@@ -187,7 +187,7 @@ async function create() {
 
 function doneView() {
   const { tripId, code } = store.state;
-  const link = shareLink(tripId, code);
+  const link = shareLink(tripId, code, 'trip');
   const n = st.others.length;
   return h('div', { class: 'stack' },
     h('h1', null, 'Your trip is ready'),

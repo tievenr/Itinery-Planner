@@ -1,4 +1,4 @@
-// Share the open trip's link: the system share sheet on touch devices, otherwise copy it.
+// Share the open trip's (or bill's) link: the system share sheet on touch devices, otherwise copy it.
 
 import { copyText } from './lib/dom.js';
 import * as store from './store.js';
@@ -19,9 +19,9 @@ export function shareText(text, copiedMsg = 'Copied') {
 }
 
 export function shareTrip() {
-  const url = shareLink(store.state.tripId, store.state.code);
+  const url = shareLink(store.state.tripId, store.state.code, store.state.kind);
   if (hasShareSheet()) {
-    navigator.share({ title: store.state.trip?.name || 'Trip', url }).catch((e) => {
+    navigator.share({ title: store.state.trip?.name || 'Tally', url }).catch((e) => {
       if (e && e.name !== 'AbortError') copyText(url, 'Link copied'); // closing the sheet is not an error
     });
   } else {

@@ -8,6 +8,7 @@ export const TABLES = ['travelers', 'days', 'activities', 'budget_items', 'booki
 export const state = {
   tripId: null,
   code: null,
+  kind: 'trip', // 'trip', or 'bill' for a standalone bill (set by the link it was opened with)
   status: 'idle', // idle | loading | ready | error
   error: null,
   offline: false,
@@ -130,11 +131,12 @@ function applySnapshot(snap) {
   lastJson = JSON.stringify(snap);
 }
 
-export async function open(tripId, code) {
-  if (state.tripId === tripId && state.code === code && state.status !== 'error') return;
+export async function open(tripId, code, kind = 'trip') {
+  if (state.tripId === tripId && state.code === code && state.status !== 'error') { state.kind = kind; return; }
   close();
   state.tripId = tripId;
   state.code = code;
+  state.kind = kind;
   state.status = 'loading';
   state.error = null;
   notify();
@@ -144,7 +146,7 @@ export async function open(tripId, code) {
     applySnapshot(snap);
     state.status = 'ready';
     state.offline = false;
-    rememberTrip({ id: tripId, code, name: snap.trip.name, destination: snap.trip.destination });
+    rememberTrip({ id: tripId, code, kind, name: snap.trip.name, destination: snap.trip.destination });
     joinTripChannel(tripId, scheduleRefresh);
     pollTimer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
   } catch (e) {
@@ -162,6 +164,7 @@ export function close() {
   pollTimer = null;
   state.tripId = null;
   state.code = null;
+  state.kind = 'trip';
   state.status = 'idle';
   state.error = null;
   state.trip = null;
@@ -251,6 +254,7 @@ export function upsert(table, row) {
 
 export function updateTrip(patch) {
   state.trip = { ...state.trip, ...patch };
+  if (patch.name) rememberTrip({ id: state.tripId, name: patch.name });
   notify();
   const { tripId, code } = state;
   return enqueue(async () => {
