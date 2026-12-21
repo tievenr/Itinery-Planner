@@ -1,4 +1,5 @@
 // Hash routing:  #/                       home
+//                #/new                    create a trip, step by step
 //                #/t/<tripId>/<page>      a trip page (setup | itinerary | budget | bookings | splitter)
 //                #/t/<tripId>/<page>?k=<code>   share link (code is stored, then stripped from the URL)
 

@@ -275,6 +275,16 @@ table.t tfoot td { font-weight: 600; background: var(--surface-2); }
 .who-row:hover { background: var(--surface-2); }
 .who-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
+/* ---------- New trip steps ---------- */
+.wizard { max-width: 560px; }
+.wizard-head { display: grid; gap: 8px; margin-bottom: 18px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.steps li { padding-top: 8px; border-top: 3px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+.steps li.done { border-top-color: var(--accent); }
+.steps li.now { border-top-color: var(--accent); color: var(--text); font-weight: 600; }
+.wizard h1 { margin-bottom: 4px; }
+.add-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+
 /* ---------- Home ---------- */
 .home { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
 .trip-link { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }

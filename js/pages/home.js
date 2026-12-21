@@ -13,7 +13,7 @@ export function render() {
       h('h1', null, 'Your trips'),
       h('p', { class: 'muted' }, 'Plan days, track the budget, keep bookings, and split bills. Trips are shared with a link.')),
     h('div', { class: 'form-actions', style: { flexWrap: 'wrap' } },
-      h('button', { class: 'btn primary', onClick: newTripForm }, icon('plus'), 'New trip'),
+      h('button', { class: 'btn primary', onClick: () => go('#/new') }, icon('plus'), 'New trip'),
       h('button', { class: 'btn', onClick: openTripForm }, icon('link'), 'Open with link'),
       h('button', { class: 'btn', onClick: importTrip }, icon('upload'), 'Import file')),
     recent.length
@@ -35,36 +35,6 @@ function tripRow(t) {
         }
       },
     }, icon('close')));
-}
-
-function newTripForm() {
-  openForm({
-    title: 'New trip',
-    submitLabel: 'Create trip',
-    fields: [
-      { name: 'name', label: 'Trip name', type: 'text', required: true, placeholder: 'e.g. Lisbon long weekend' },
-      { name: 'me', label: 'Your name', type: 'text', required: true, value: store.savedName(), maxlength: 40 },
-      { name: 'destination', label: 'Destination', type: 'text' },
-      { name: 'start', label: 'Start date', type: 'date', half: true },
-      { name: 'end', label: 'End date', type: 'date', half: true },
-      { name: 'currency', label: 'Currency (3-letter code)', type: 'text', value: 'USD', required: true, maxlength: 3 },
-    ],
-    onSubmit: async (v) => {
-      if (v.start && v.end && v.end < v.start) throw new Error('End date is before the start date.');
-      if (v.start && v.end && (new Date(v.end) - new Date(v.start)) / 864e5 > 60) throw new Error('Trips longer than 61 days: leave the dates blank and add days manually.');
-      if (!/^[A-Za-z]{3}$/.test(v.currency)) throw new Error('Use a 3-letter currency code such as USD, EUR or JPY.');
-      const res = await api.createTrip({ ...v, currency: v.currency.toUpperCase() });
-      store.rememberTrip({ id: res.trip_id, code: res.code, name: v.name, destination: v.destination });
-      await store.open(res.trip_id, res.code); // also keeps the new code in memory if browser storage is blocked
-      // the creator is the first traveler, and this device is them
-      if (store.state.status === 'ready' && store.state.tripId === res.trip_id && v.me) {
-        const t = store.upsert('travelers', { name: v.me, color: store.PALETTE[0], sort_order: 0, archived: false });
-        store.setMe(t.id);
-        store.setName(v.me);
-      }
-      go(tripPath(res.trip_id, 'setup'));
-    },
-  });
 }
 
 function openTripForm() {
