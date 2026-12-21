@@ -293,6 +293,13 @@ table.t tfoot td { font-weight: 600; background: var(--surface-2); }
 .steps li.done { border-top-color: var(--accent); }
 .steps li.now { border-top-color: var(--accent); color: var(--text); font-weight: 600; }
 .wizard h1 { margin-bottom: 4px; }
+.steps.two { grid-template-columns: repeat(2, 1fr); }
+.ns-item { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem auto; gap: 8px; align-items: center; }
+
+/* ---------- Standalone bill ---------- */
+.page.solo { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+.bill-sub { margin: 0; }
+.person-row .spacer { flex: 1; }
 .add-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 
 /* ---------- Home ---------- */

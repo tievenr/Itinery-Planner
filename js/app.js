@@ -4,11 +4,13 @@ import { h, mount, icon } from './lib/dom.js';
 import * as store from './store.js';
 import { initApi } from './api.js';
 import { currentTheme, toggleTheme } from './theme.js';
-import { parseHash, tripPath, PAGE_KEYS } from './router.js';
+import { parseHash, tripPath, entryPath, PAGE_KEYS, BILL } from './router.js';
 import { openWho } from './who.js';
 import { shareTrip } from './share.js';
 import * as home from './pages/home.js';
 import * as newTrip from './pages/newtrip.js';
+import * as newSplit from './pages/newsplit.js';
+import * as billPage from './pages/bill.js';
 import * as setup from './pages/setup.js';
 import * as itinerary from './pages/itinerary.js';
 import * as budget from './pages/budget.js';
@@ -26,7 +28,7 @@ const PAGES = {
 };
 
 let apiStatus = null;
-let current = null;      // { kind: 'home' | 'new' | 'trip' | 'code', tripId, page, message }
+let current = null;      // { kind: 'home' | 'new' | 'split' | 'trip' | 'code', tripId, page, bill, message }; bill: a standalone bill
 let mountedPage = null;  // page module currently rendered
 const whoAsked = new Set(); // trips that already showed "which one are you?" this session
 let drawQueued = false;
@@ -37,20 +39,20 @@ let deferred = false;
 function whoButton() {
   const m = store.me();
   const label = m ? m.name : store.meChoice() === store.GUEST ? 'Just looking' : 'Who are you?';
-  return h('button', { class: 'btn ghost sm', title: 'Who you are on this trip', onClick: openWho },
+  return h('button', { class: 'btn ghost sm', title: 'Who you are here', onClick: openWho },
     m ? h('span', { class: 'dot-sw', style: { '--swatch': m.color || '#7b8190' } }) : icon('user'),
     label);
 }
 
 function shareButton() {
-  return h('button', { class: 'btn ghost sm share-btn', title: 'Share this trip', 'aria-label': 'Share this trip', onClick: shareTrip },
+  return h('button', { class: 'btn ghost sm share-btn', title: 'Share the link', 'aria-label': 'Share the link', onClick: shareTrip },
     icon('link'), h('span', { class: 'share-text' }, 'Share'));
 }
 
 function topbar(tripName) {
   const dark = currentTheme() === 'dark';
   return h('header', { class: 'topbar' },
-    h('a', { class: 'brand', href: '#/' }, 'Trip Planner'),
+    h('a', { class: 'brand', href: '#/' }, 'Tally'),
     tripName ? h('span', { class: 'trip-name' }, tripName) : null,
     h('span', { class: 'spacer' }),
     store.state.offline ? h('span', { class: 'chip warn', title: 'Showing the last data we loaded' }, 'Offline') : null,
@@ -100,9 +102,14 @@ function draw() {
     frame(newTrip.render());
     return;
   }
+  if (current.kind === 'split') {
+    unmountPage();
+    frame(newSplit.render());
+    return;
+  }
   if (current.kind === 'code') {
     unmountPage();
-    frame(home.renderCodePrompt(current.tripId, current.message));
+    frame(home.renderCodePrompt(current.tripId, current.message, current.bill ? BILL : 'trip'));
     return;
   }
 
@@ -110,30 +117,31 @@ function draw() {
   const s = store.state;
   if (s.status === 'loading' || s.status === 'idle') {
     unmountPage();
-    frame(h('div', { class: 'loading' }, 'Loading trip…'));
+    frame(h('div', { class: 'loading' }, 'Loading…'));
     return;
   }
   if (s.status === 'error') {
     unmountPage();
     if (s.error && s.error.invalidCode) {
-      current = { kind: 'code', tripId: current.tripId, message: 'That code did not work. Check the share link or enter the code again.' };
+      current = { kind: 'code', tripId: current.tripId, bill: current.bill, message: 'That code did not work. Check the share link or enter the code again.' };
       draw();
       return;
     }
     frame(h('div', { class: 'home stack' },
-      h('h1', null, 'Couldn’t load this trip'),
+      h('h1', null, current.bill ? 'Couldn’t load this bill' : 'Couldn’t load this trip'),
       h('p', { class: 'muted' }, s.error?.message || 'Unknown error'),
       h('div', { class: 'form-actions' },
         h('button', { class: 'btn primary', onClick: () => { store.close(); route(); } }, 'Try again'),
-        h('a', { class: 'btn', href: '#/' }, 'All trips'))), 'Trip');
+        h('a', { class: 'btn', href: '#/' }, 'Home'))), current.bill ? 'Bill' : 'Trip');
     return;
   }
 
-  const page = PAGES[current.page];
-  const root = h('main', { class: 'page', id: 'page' });
+  // a standalone bill is one screen, with no trip sections around it
+  const page = current.bill ? { mod: billPage } : PAGES[current.page];
+  const root = h('main', { class: current.bill ? 'page solo' : 'page', id: 'page' });
   if (mountedPage && mountedPage !== page.mod && mountedPage.unmount) mountedPage.unmount();
   mountedPage = page.mod;
-  frame(h('div', { class: 'shell' }, nav(current.tripId, current.page), root), s.trip?.name || 'Trip');
+  frame(current.bill ? root : h('div', { class: 'shell' }, nav(current.tripId, current.page), root), s.trip?.name || (current.bill ? 'Bill' : 'Trip'));
   try {
     page.mod.render(root);
   } catch (e) {
@@ -202,7 +210,17 @@ async function route() {
   }
   newTrip.reset(); // leaving the steps forgets what was typed
 
-  if (parts[0] !== 't' || !parts[1]) {
+  if (parts[0] === 'split') {
+    store.close();
+    current = { kind: 'split' };
+    draw();
+    window.scrollTo(0, 0);
+    return;
+  }
+  newSplit.reset();
+
+  const bill = parts[0] === 'b';
+  if ((parts[0] !== 't' && !bill) || !parts[1]) {
     store.close();
     current = { kind: 'home' };
     draw();
@@ -210,28 +228,29 @@ async function route() {
   }
 
   const tripId = parts[1];
-  const page = PAGES[parts[2]] ? parts[2] : 'itinerary';
+  const kind = bill ? BILL : 'trip';
+  const page = bill ? 'bill' : PAGES[parts[2]] ? parts[2] : 'itinerary';
   const urlCode = params.get('k');
   if (urlCode) {
-    store.rememberTrip({ id: tripId, code: urlCode });
-    history.replaceState(null, '', tripPath(tripId, page)); // keep the code out of the address bar and history
+    store.rememberTrip({ id: tripId, code: urlCode, kind });
+    history.replaceState(null, '', bill ? entryPath(tripId, BILL) : tripPath(tripId, page)); // keep the code out of the address bar and history
   }
   // saved code first; fall back to the one already loaded (covers browsers with blocked storage)
   const code = urlCode || store.savedCode(tripId) || (store.state.tripId === tripId ? store.state.code : null);
   if (!code) {
     store.close();
-    current = { kind: 'code', tripId };
+    current = { kind: 'code', tripId, bill };
     draw();
     return;
   }
 
-  current = { kind: 'trip', tripId, page };
+  current = { kind: 'trip', tripId, page, bill };
   if (store.state.tripId !== tripId || store.state.code !== code) {
-    store.open(tripId, code); // notifies on completion
-    draw();
+    store.open(tripId, code, kind); // notifies on completion
   } else {
-    draw();
+    store.state.kind = kind;
   }
+  draw();
   window.scrollTo(0, 0);
 }
 
