@@ -1,12 +1,12 @@
 // New trip, step by step: the trip, the dates, who's coming, then a share screen.
 // Nothing is created until the last step is submitted, so cancelling leaves nothing behind.
 
-import { h, icon, mount, copyText } from '../lib/dom.js';
+import { h, icon, mount } from '../lib/dom.js';
 import { api } from '../api.js';
 import * as store from '../store.js';
 import { go, tripPath, shareLink } from '../router.js';
 import { CURRENCIES, deviceCurrency } from '../lib/currency.js';
-import { shareTrip } from '../share.js';
+import { shareTrip, hasShareSheet } from '../share.js';
 
 const STEPS = ['Trip', 'Dates', 'People'];
 const OTHER = 'other';
@@ -194,14 +194,15 @@ function doneView() {
     h('p', { class: 'muted' }, n
       ? `${st.name} is set up with you and ${n} other${n === 1 ? '' : 's'}. Send them the link so they can open it and pick their name.`
       : `${st.name} is set up. Send the link to everyone who’s coming; they add themselves when they open it.`),
-    h('div', { class: 'form-actions' },
-      h('button', { type: 'button', class: 'btn primary', onClick: shareTrip }, icon('link'), 'Share the link')),
     h('div', { class: 'field' },
       h('label', { for: 'nt-link' }, 'Trip link'),
-      h('input', { id: 'nt-link', type: 'text', value: link, readonly: true, onFocus: (e) => e.target.select() }),
+      // one action: the share sheet on a phone, copy on a computer
+      h('div', { class: 'add-person' },
+        h('input', { id: 'nt-link', type: 'text', value: link, readonly: true, onFocus: (e) => e.target.select() }),
+        hasShareSheet()
+          ? h('button', { type: 'button', class: 'btn primary', onClick: shareTrip }, icon('link'), 'Share')
+          : h('button', { type: 'button', class: 'btn primary', onClick: shareTrip }, icon('copy'), 'Copy link')),
       h('div', { class: 'muted small' }, 'Anyone with this link can view and edit the trip. You can find it again with Share in the top bar.')),
     h('div', { class: 'form-actions' },
-      h('button', { type: 'button', class: 'btn', onClick: () => copyText(link, 'Link copied') }, icon('copy'), 'Copy link'),
-      h('span', { class: 'spacer' }),
       h('button', { type: 'button', class: 'btn', onClick: () => go(tripPath(tripId, 'itinerary')) }, 'Go to the itinerary')));
 }
