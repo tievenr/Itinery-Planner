@@ -1,4 +1,4 @@
-// Bill splitter. Items are assigned to the people who shared them; tax, tip and fees are
+// Bills (the bill splitter). Items are assigned to the people who shared them; tax, tip and fees are
 // split in proportion to each person's item subtotal. Balances roll up across all bills,
 // less any payments already recorded between people.
 
@@ -37,7 +37,7 @@ const orderIds = () => store.allTravelers().map((t) => t.id);
 
 function listView() {
   const cur = store.cur();
-  // personal expenses live on the Budget page; this list and the balances are for shared bills
+  // personal expenses live on the Finances page; this list and the balances are for shared bills
   const bills = store.state.bills.filter((b) => !b.personal).sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
   const itemsMap = store.itemsByBill();
   const order = orderIds();
@@ -48,12 +48,12 @@ function listView() {
 
   return h('div', null,
     h('div', { class: 'page-head' },
-      h('h1', null, 'Splitter'),
+      h('h1', null, 'Bills'),
       h('button', { class: 'btn primary', onClick: quickSplit }, icon('plus'), 'Quick split'),
       h('button', { class: 'btn', onClick: newBill }, 'Itemised bill')),
     h('div', { class: 'stack' },
       store.activeTravelers().length < 2
-        ? h('div', { class: 'banner' }, 'Add at least two travelers on the ', h('a', { href: tripPath(store.state.tripId, 'setup') }, 'Trip page'), ' to split bills.')
+        ? h('div', { class: 'banner' }, 'Add at least two travelers in ', h('a', { href: tripPath(store.state.tripId, 'setup') }, 'Settings'), ' to split bills.')
         : null,
       bills.length ? youCard(net, transfers, cur) : null,
       noPayer.length ? h('div', { class: 'banner' }, `${noPayer.length} bill${noPayer.length > 1 ? 's have' : ' has'} no payer and ${noPayer.length > 1 ? 'are' : 'is'} left out of the balances: ${noPayer.map((b) => b.title).join(', ')}.`) : null,
@@ -82,7 +82,7 @@ function listView() {
           : h('div', { class: 'empty' }, 'Everyone is settled up.')) : null,
 
       h('div', null,
-        h('div', { class: 'section-head' }, h('h2', null, 'Bills')),
+        h('div', { class: 'section-head' }, h('h2', null, 'All bills')),
         bills.length
           ? h('div', { class: 'list' }, bills.map((b) => billRow(b, itemsMap[b.id] || [], order, cur)))
           : h('div', { class: 'empty' }, 'No bills yet. Use Quick split for one amount shared equally, or Itemised bill when people had different things.')),
@@ -185,7 +185,7 @@ function newBill() {
 // One amount shared equally. Saved as an ordinary bill with a single item, so it can be
 // opened later and turned into an itemised bill.
 // When the payer is the only person it is for, it is a personal expense: it counts in the
-// Budget (theirs, and the group total) but stays out of the shared bill list and the balances.
+// Finances page (theirs, and the group total) but stays out of the shared bill list and the balances.
 function quickSplit() {
   const people = store.activeTravelers();
   if (people.length < 2) {
@@ -205,7 +205,7 @@ function quickSplit() {
   const sync = () => {
     for (const [id, el] of chipEls) el.setAttribute('aria-pressed', sel.has(id) ? 'true' : 'false');
     hint.textContent = isPersonal()
-      ? 'Personal expense: it counts in the Budget only, not in the group’s bills or balances.'
+      ? 'Personal expense: it counts in Finances only, not in the group’s bills or balances.'
       : sel.size === 0 ? 'Pick at least one person.' : sel.size === people.length ? 'Split equally between everyone.' : `Split equally between ${sel.size} ${sel.size === 1 ? 'person' : 'people'}.`;
   };
   payer.addEventListener('change', sync);
@@ -247,7 +247,7 @@ function quickSplit() {
       const bill = store.upsert('bills', { title: v.title, bill_date: v.bill_date, paid_by: v.paid_by, category: v.category || 'other', personal, tax: 0, tip: 0, fees: 0 });
       store.upsert('bill_items', { bill_id: bill.id, name: v.title, price: v.amount, shared_by: v.who });
       toast(personal
-        ? 'Personal expense saved. It’s on the Budget page.'
+        ? 'Personal expense saved. It’s on the Finances page.'
         : `${fmt(v.amount, cur)} split between ${v.who.length === people.length ? 'everyone' : v.who.length === 1 ? '1 person' : `${v.who.length} people`}`);
     },
   });

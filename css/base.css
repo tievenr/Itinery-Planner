@@ -128,6 +128,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .topbar .trip-name::before { content: "/"; margin-right: 8px; color: var(--border); }
+/* on narrow screens the share button is the icon alone */
+@media (max-width: 560px) {
+  .share-btn .share-text { display: none; }
+}
 
 .nav {
   position: fixed;

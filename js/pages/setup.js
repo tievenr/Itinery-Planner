@@ -1,4 +1,4 @@
-// Trip setup: details, travelers, share link, duplicate, export / import.
+// Settings (trip setup): details, travelers, share link, duplicate, export / import.
 
 import { h, icon, openForm, toast, copyText, downloadText, confirmDialog } from '../lib/dom.js';
 import { api } from '../api.js';
@@ -9,7 +9,7 @@ import { rangeISO, addDays, parseISO, toISO } from '../lib/dates.js';
 export function render(root) {
   const { trip } = store.state;
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Trip')),
+    h('div', { class: 'page-head' }, h('h1', null, 'Settings')),
     h('div', { class: 'stack' },
       detailsCard(trip),
       travelersCard(),
@@ -149,7 +149,7 @@ function duplicateForm() {
       const res = await api.duplicate(store.state.tripId, store.state.code, v.name, v.start, v.keep === 'yes');
       store.rememberTrip({ id: res.trip_id, code: res.code, name: v.name, destination: trip.destination });
       store.open(res.trip_id, res.code);
-      toast('Copy created. Bookings and bills are not copied.');
+      toast('Copy created. Reservations and bills are not copied.');
       go(tripPath(res.trip_id, 'setup'));
     },
   });

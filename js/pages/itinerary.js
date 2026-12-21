@@ -56,7 +56,7 @@ export function render(root) {
     root.append(
       h('div', { class: 'page-head' }, h('h1', null, 'Itinerary')),
       h('div', { class: 'empty' },
-        h('p', null, 'No days yet. Set trip dates on the Trip page, or add days by hand.'),
+        h('p', null, 'No days yet. Set trip dates in Settings, or add days by hand.'),
         h('p', null, h('button', { class: 'btn primary', onClick: () => addDay(days) }, icon('plus'), 'Add a day'))));
     return;
   }

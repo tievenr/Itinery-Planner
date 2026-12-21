@@ -1,10 +1,10 @@
 // App entry: boot, routing, shell (top bar + navigation), and re-rendering on store changes.
 
-import { h, mount, icon } from './lib/dom.js';
+import { h, mount, icon, copyText } from './lib/dom.js';
 import * as store from './store.js';
 import { initApi } from './api.js';
 import { currentTheme, toggleTheme } from './theme.js';
-import { parseHash, tripPath, PAGE_KEYS } from './router.js';
+import { parseHash, tripPath, shareLink, PAGE_KEYS } from './router.js';
 import { openWho } from './who.js';
 import * as home from './pages/home.js';
 import * as setup from './pages/setup.js';
@@ -17,10 +17,10 @@ const appEl = document.getElementById('app');
 
 const PAGES = {
   itinerary: { label: 'Itinerary', icon: 'list', mod: itinerary },
-  budget: { label: 'Budget', icon: 'wallet', mod: budget },
-  bookings: { label: 'Bookings', icon: 'ticket', mod: bookings },
-  splitter: { label: 'Splitter', icon: 'split', mod: splitter },
-  setup: { label: 'Trip', icon: 'sliders', mod: setup },
+  budget: { label: 'Finances', icon: 'wallet', mod: budget },
+  bookings: { label: 'Reservations', icon: 'ticket', mod: bookings },
+  splitter: { label: 'Bills', icon: 'split', mod: splitter },
+  setup: { label: 'Settings', icon: 'sliders', mod: setup },
 };
 
 let apiStatus = null;
@@ -40,6 +40,24 @@ function whoButton() {
     label);
 }
 
+// Share the trip link: the system share sheet on phones, otherwise copy it.
+function shareTrip() {
+  const url = shareLink(store.state.tripId, store.state.code);
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  if (touch && navigator.share) {
+    navigator.share({ title: store.state.trip?.name || 'Trip', url }).catch((e) => {
+      if (e && e.name !== 'AbortError') copyText(url, 'Link copied'); // closing the sheet is not an error
+    });
+  } else {
+    copyText(url, 'Link copied. Anyone with it can view and edit.');
+  }
+}
+
+function shareButton() {
+  return h('button', { class: 'btn ghost sm share-btn', title: 'Share this trip', 'aria-label': 'Share this trip', onClick: shareTrip },
+    icon('link'), h('span', { class: 'share-text' }, 'Share'));
+}
+
 function topbar(tripName) {
   const dark = currentTheme() === 'dark';
   return h('header', { class: 'topbar' },
@@ -48,6 +66,7 @@ function topbar(tripName) {
     h('span', { class: 'spacer' }),
     store.state.offline ? h('span', { class: 'chip warn', title: 'Showing the last data we loaded' }, 'Offline') : null,
     store.state.pending > 0 ? h('span', { class: 'muted small' }, 'Saving…') : null,
+    tripName && store.state.status === 'ready' ? shareButton() : null,
     tripName && store.state.status === 'ready' ? whoButton() : null,
     h('button', {
       class: 'btn ghost icon-only', title: dark ? 'Switch to light mode' : 'Switch to dark mode',

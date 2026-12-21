@@ -1,4 +1,4 @@
-// Budget: planned vs spent by category and by day, for the whole group or just you.
+// Finances (the budget page): planned vs spent by category and by day, for the whole group or just you.
 //   Planned = budget lines + itinerary activity costs + booking costs
 //             (on the "Me" view: that plan divided equally between the travelers)
 //   Spent   = the bills in the splitter, counting only amounts assigned to someone, plus
@@ -70,7 +70,7 @@ export function render(root) {
 
   root.append(
     h('div', { class: 'page-head' },
-      h('h1', null, 'Budget'),
+      h('h1', null, 'Finances'),
       h('button', { class: 'btn primary', onClick: () => lineForm() }, icon('plus'), 'Add budget line')),
     h('div', { class: 'stack' },
       h('div', null, h('div', { class: 'seg', role: 'group', 'aria-label': 'Whose spending' }, tab('me', 'Me'), tab('group', 'Group'))),
@@ -83,12 +83,12 @@ export function render(root) {
           ? stat('Whole group spent', fmt(groupSpent, cur))
           : stat(`Planned per person (${people})`, fmt(perPerson(totalPlanned, people), cur))),
       h('p', { class: 'muted small' }, mine
-        ? `The plan is the group’s plan divided equally between ${people} traveler${people === 1 ? '' : 's'}. Spent is your share of each bill in the Splitter, plus your personal expenses.`
-        : 'Planned adds up budget lines, itinerary costs and booking costs. Spent comes from the bills in the Splitter, plus everyone’s personal expenses.'),
+        ? `The plan is the group’s plan divided equally between ${people} traveler${people === 1 ? '' : 's'}. Spent is your share of each bill on the Bills page, plus your personal expenses.`
+        : 'Planned adds up budget lines, itinerary costs and reservation costs. Spent comes from the bills on the Bills page, plus everyone’s personal expenses.'),
       open.length
         ? h('div', { class: 'banner' },
-          `${fmt(openAmount, cur)} on ${open.length} bill${open.length === 1 ? '' : 's'} isn’t assigned to anyone yet, so it isn’t counted as spent. Finish ${open.length === 1 ? 'it' : 'them'} in the `,
-          h('a', { href: tripPath(s.tripId, 'splitter') }, 'Splitter'), '.')
+          `${fmt(openAmount, cur)} on ${open.length} bill${open.length === 1 ? '' : 's'} isn’t assigned to anyone yet, so it isn’t counted as spent. Finish ${open.length === 1 ? 'it' : 'them'} on the `,
+          h('a', { href: tripPath(s.tripId, 'splitter') }, 'Bills page'), '.')
         : null,
 
       h('div', null,
@@ -133,7 +133,7 @@ export function render(root) {
         h('div', { class: 'section-head' }, h('h2', null, 'Budget lines')),
         s.budget_items.length
           ? h('div', { class: 'list' }, [...s.budget_items].sort((a, b) => a.category.localeCompare(b.category) || a.label.localeCompare(b.label)).map((b) => lineRow(b, days, cur)))
-          : h('div', { class: 'empty' }, 'No budget lines yet. Add a line for anything you expect to spend that isn’t in the itinerary or bookings, such as food per day.')),
+          : h('div', { class: 'empty' }, 'No budget lines yet. Add a line for anything you expect to spend that isn’t in the itinerary or reservations, such as food per day.')),
 
       totalSpent ? recapSection({ entries, who, mine, cur, days, dayOfDate, spentCat, totalSpent,
         plannedCat: Object.fromEntries(CATEGORIES.map((c) => [c.value, planned(rows[c.value])])) }) : null));
@@ -216,7 +216,7 @@ function personalSection(mineOnly, cur) {
         h('span', { class: 'spacer' }),
         h('span', { class: 'num', style: { fontWeight: 600 } }, fmt(e.total, cur)),
         iconButton('edit', `Edit ${e.bill.title}`, () => personalForm(e)))))
-      : h('div', { class: 'empty' }, 'Bought something just for yourself? Add it in the Splitter with Quick split, then “Just me”. Only you see the item; the amount counts in the group total.'));
+      : h('div', { class: 'empty' }, 'Bought something just for yourself? Add it on the Bills page with Quick split, then “Just me”. Only you see the item; the amount counts in the group total.'));
 }
 
 function personalForm(entry) {
