@@ -1,5 +1,6 @@
 // Bill splitter. Items are assigned to the people who shared them; tax, tip and fees are
-// split in proportion to each person's item subtotal. Balances roll up across all bills.
+// split in proportion to each person's item subtotal. Balances roll up across all bills,
+// less any payments already recorded between people.
 
 import { h, icon, iconButton, openForm, toast, confirmDialog } from '../lib/dom.js';
 import * as store from '../store.js';
@@ -38,9 +39,10 @@ function listView() {
   const bills = [...store.state.bills].sort((a, b) => String(a.bill_date || '').localeCompare(String(b.bill_date || '')) || a.title.localeCompare(b.title));
   const itemsMap = store.itemsByBill();
   const order = orderIds();
-  const { net, owed, paid, noPayer } = balances(bills, itemsMap, order);
+  const payments = [...store.state.payments].sort((a, b) => String(b.paid_date || '').localeCompare(String(a.paid_date || '')));
+  const { net, owed, paid, noPayer } = balances(bills, itemsMap, order, payments);
   const transfers = settle(net);
-  const people = store.allTravelers().filter((t) => !t.archived || owed[t.id] || paid[t.id]);
+  const people = store.allTravelers().filter((t) => !t.archived || owed[t.id] || paid[t.id] || net[t.id]);
 
   return h('div', null,
     h('div', { class: 'page-head' },
@@ -73,14 +75,57 @@ function listView() {
             h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from) } }), h('strong', null, nameOf(t.from))),
             h('span', { class: 'muted' }, 'pays'),
             h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.to) } }), h('strong', null, nameOf(t.to))),
-            h('span', { class: 'amt num' }, fmt(t.amount, cur)))))
+            h('span', { class: 'amt num' }, fmt(t.amount, cur)),
+            markPaidButton(t))))
           : h('div', { class: 'empty' }, 'Everyone is settled up.')) : null,
 
       h('div', null,
         h('div', { class: 'section-head' }, h('h2', null, 'Bills')),
         bills.length
           ? h('div', { class: 'list' }, bills.map((b) => billRow(b, itemsMap[b.id] || [], order, cur)))
-          : h('div', { class: 'empty' }, 'No bills yet. Use Quick split for one amount shared equally, or Itemised bill when people had different things.'))));
+          : h('div', { class: 'empty' }, 'No bills yet. Use Quick split for one amount shared equally, or Itemised bill when people had different things.')),
+
+      payments.length ? h('div', null,
+        h('div', { class: 'section-head' }, h('h2', null, 'Payments')),
+        h('div', { class: 'list' }, payments.map((p) => paymentRow(p, cur)))) : null));
+}
+
+// ---------- settling up ----------
+
+function markPaidButton(t) {
+  return h('button', { type: 'button', class: 'btn sm', onClick: () => markPaid(t) }, icon('check'), 'Mark paid');
+}
+
+// Record that money changed hands. The amount can be lowered for a part payment.
+function markPaid(t) {
+  const cur = store.cur();
+  openForm({
+    title: `${nameOf(t.from)} paid ${nameOf(t.to)}`,
+    submitLabel: 'Record payment',
+    fields: [
+      { name: 'amount', label: `Amount (${cur})`, type: 'money', value: t.amount, currency: cur, half: true },
+      { name: 'paid_date', label: 'Date', type: 'date', value: todayISO(), half: true },
+    ],
+    onSubmit: (v) => {
+      if (!(v.amount > 0)) throw new Error('Enter the amount that was paid.');
+      store.upsert('payments', { from_id: t.from, to_id: t.to, amount: v.amount, paid_date: v.paid_date });
+      toast('Payment recorded');
+    },
+  });
+}
+
+function paymentRow(p, cur) {
+  return h('div', { class: 'transfer payment' },
+    h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(p.from_id) } }), h('strong', null, nameOf(p.from_id))),
+    h('span', { class: 'muted' }, 'paid'),
+    h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(p.to_id) } }), h('strong', null, nameOf(p.to_id))),
+    p.paid_date ? h('span', { class: 'muted small' }, fmtDay(p.paid_date, { day: 'numeric', month: 'short' })) : null,
+    h('span', { class: 'amt num' }, fmt(p.amount, p.currency || cur)),
+    iconButton('trash', 'Remove payment', async () => {
+      if (await confirmDialog('Remove this payment? The amount will show as owed again.', { okLabel: 'Remove', title: 'Remove payment?' })) {
+        store.remove('payments', p.id);
+      }
+    }));
 }
 
 // Your own position, shown first when this device has picked a traveler.
@@ -95,7 +140,8 @@ function youCard(net, transfers, cur) {
     mine.map((t) => h('div', { class: 'you-line' },
       h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from === m.id ? t.to : t.from) } }),
       t.from === m.id ? `Pay ${nameOf(t.to)}` : `${nameOf(t.from)} pays you`,
-      h('span', { class: 'amt num' }, fmt(t.amount, cur)))));
+      h('span', { class: 'amt num' }, fmt(t.amount, cur)),
+      markPaidButton(t))));
 }
 
 function billRow(b, items, order, cur) {

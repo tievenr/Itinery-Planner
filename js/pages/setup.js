@@ -110,10 +110,11 @@ function travelerForm(t) {
 
 function removeTraveler(t) {
   const inBills = store.state.bills.some((b) => b.paid_by === t.id)
-    || store.state.bill_items.some((i) => (i.shared_by || []).includes(t.id));
+    || store.state.bill_items.some((i) => (i.shared_by || []).includes(t.id))
+    || store.state.payments.some((p) => p.from_id === t.id || p.to_id === t.id);
   if (inBills) {
     store.upsert('travelers', { id: t.id, archived: true });
-    toast(`${t.name} was removed from the list but kept for past bills.`);
+    toast(`${t.name} was removed from the list but kept for past bills and payments.`);
   } else {
     store.remove('travelers', t.id);
   }

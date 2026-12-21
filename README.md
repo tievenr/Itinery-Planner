@@ -6,7 +6,7 @@ Static site (no build step) on GitHub Pages, with a free Supabase project as the
 - **Itinerary**: day tabs, ordered activities (time, category, cost, notes, link), and a map with pins.
 - **Budget**: planned vs spent by category and by day.
 - **Bookings**: flights, stays, reservations, with tap-to-copy confirmation numbers.
-- **Splitter**: bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip.
+- **Splitter**: bills with items shared by different people. Tax, tip and fees are split in proportion to each person's items. Running balances and a short settle-up list across the whole trip, with "Mark paid" to record money that has changed hands.
 - **Trip**: details, travelers, share link, duplicate as template, JSON export / import.
 - Light and dark mode (follows your system, with a toggle). Works on phones.
 
@@ -32,6 +32,10 @@ to be public.
 2. Open **SQL Editor**, paste the contents of `supabase/schema.sql`, and run it.
 3. Paste and run `supabase/functions.sql`.
 4. Open **Project Settings → API** and copy the **Project URL** and the **anon public** key.
+
+**Updating an existing project:** when a new version changes anything under `supabase/`, run `schema.sql` and then
+`functions.sql` again in the SQL Editor. Both are safe to re-run and keep your data. Until you do, features that
+need the change show a "database needs an update" message; everything else keeps working.
 
 ### 2. Configure the app
 
@@ -75,7 +79,8 @@ You can also open a trip from a link with **Open with link** on the home screen.
 
 - **Map pins**: edit an activity, then tap the map, or paste coordinates (`38.7139, -9.1394`) or a full Google / Apple / OpenStreetMap link. Short links (maps.app.goo.gl) don't contain coordinates and can't be read. There is no place search.
 - **Splitter**: **Quick split** is for one amount shared equally: enter what it was, the amount, who paid and who it is split between. For anything else use **Itemised bill**: pick the payer, add items, and tap the people who shared each one ("Everyone" for shared dishes). Items nobody is assigned to are flagged and left out until assigned. Enter tax, tip and fees on the bill; they're split in proportion to each person's items.
-- **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings and bills are not copied.
+- **Settling up**: when someone pays what they owe, tap **Mark paid** on that row (lower the amount for a part payment). Recorded payments are listed under the bills and can be removed if entered by mistake.
+- **Duplicate as template**: Trip → Share → Duplicate. Copies travelers, days, activities and budget lines (dates shifted if you pick a new start date); bookings, bills and payments are not copied.
 - **Export / import**: Trip → Backup exports a JSON file. **Import file** on the home screen always creates a new trip (new link and code); it never overwrites an existing one.
 
 ## Project layout

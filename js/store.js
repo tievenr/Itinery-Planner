@@ -3,7 +3,7 @@
 import { api, joinTripChannel, leaveTripChannel, announceChange } from './api.js';
 import { toast, safeColor } from './lib/dom.js';
 
-export const TABLES = ['travelers', 'days', 'activities', 'budget_items', 'bookings', 'bills', 'bill_items'];
+export const TABLES = ['travelers', 'days', 'activities', 'budget_items', 'bookings', 'bills', 'bill_items', 'payments'];
 
 export const state = {
   tripId: null,
@@ -20,6 +20,7 @@ export const state = {
   bookings: [],
   bills: [],
   bill_items: [],
+  payments: [],
 };
 
 // ---------- local storage (per browser) ----------
@@ -268,7 +269,10 @@ export function remove(table, id) {
   }
   if (table === 'activities') state.budget_items.forEach((b) => { if (b.activity_id === id) b.activity_id = null; });
   if (table === 'bills') state.bill_items = state.bill_items.filter((x) => x.bill_id !== id);
-  if (table === 'travelers') state.bills.forEach((b) => { if (b.paid_by === id) b.paid_by = null; });
+  if (table === 'travelers') {
+    state.bills.forEach((b) => { if (b.paid_by === id) b.paid_by = null; });
+    state.payments = state.payments.filter((p) => p.from_id !== id && p.to_id !== id);
+  }
   notify();
   const { tripId, code } = state;
   return enqueue(async () => {

@@ -112,6 +112,39 @@ test('balances: bill without payer is reported and skipped', () => {
   assert.equal(sum(Object.values(r.net)), 0);
 });
 
+test('payments: paying the suggested transfers settles everyone', () => {
+  const bills = [{ id: 'b1', paid_by: A, tax: 0, tip: 0, fees: 0 }, { id: 'b2', paid_by: B, tax: 100, tip: 0, fees: 0 }];
+  const itemsByBill = { b1: [{ price: 6100, shared_by: [A, B, C] }], b2: [{ price: 2500, shared_by: [A, C] }] };
+  const before = balances(bills, itemsByBill, order);
+  const payments = settle(before.net).map((t) => ({ from_id: t.from, to_id: t.to, amount: t.amount }));
+  const after = balances(bills, itemsByBill, order, payments);
+  assert.deepEqual(Object.values(after.net), [0, 0, 0]);
+  assert.deepEqual(settle(after.net), []);
+  for (const id of order) assert.equal(after.net[id], after.paid[id] - after.owed[id]);
+  assert.deepEqual(after.owed, before.owed); // payments never change anyone's share
+});
+
+test('payments: a partial payment leaves the rest owed', () => {
+  const bills = [{ id: 'b1', paid_by: A }];
+  const itemsByBill = { b1: [{ price: 3000, shared_by: [A, B, C] }] };
+  const r = balances(bills, itemsByBill, order, [{ from_id: B, to_id: A, amount: 400 }]);
+  assert.deepEqual(r.net, { a: 1600, b: -600, c: -1000 });
+  assert.deepEqual(settle(r.net), [{ from: C, to: A, amount: 1000 }, { from: B, to: A, amount: 600 }]);
+});
+
+test('payments: overpaying flips who owes whom', () => {
+  const r = balances([{ id: 'b1', paid_by: A }], { b1: [{ price: 2000, shared_by: [A, B] }] }, order, [{ from_id: B, to_id: A, amount: 1500 }]);
+  assert.deepEqual(settle(r.net), [{ from: A, to: B, amount: 500 }]);
+});
+
+test('payments: unknown people, self-payments and non-positive amounts are ignored', () => {
+  const r = balances([], {}, order, [
+    { from_id: 'ghost', to_id: A, amount: 500 }, { from_id: A, to_id: A, amount: 500 },
+    { from_id: A, to_id: B, amount: 0 }, { from_id: A, to_id: B, amount: -5 }, { from_id: A, to_id: B },
+  ]);
+  assert.deepEqual(Object.values(r.net), [0, 0, 0]);
+});
+
 test('money.parse', () => {
   assert.equal(parse('12.5', 'USD'), 1250);
   assert.equal(parse('1,234.50', 'USD'), 123450);

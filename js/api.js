@@ -34,6 +34,7 @@ function friendly(error) {
   if (/invalid_code/.test(m) || error.code === '28000') return 'That trip code is not valid.';
   if (/row_limit/.test(m)) return 'This trip has reached its size limit for that item type.';
   if (/too_large/.test(m)) return 'That data is too large.';
+  if (/bad_table/.test(m)) return 'The database needs an update before this works: run supabase/schema.sql and functions.sql again.';
   if (/bad_ref/.test(m)) return 'That item refers to something that no longer exists. Refreshing.';
   if (/not_found/.test(m)) return 'That item no longer exists. Refreshing.';
   if (/bad_snapshot/.test(m)) return 'That file is not a valid trip export.';
