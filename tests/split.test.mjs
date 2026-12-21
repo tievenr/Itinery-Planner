@@ -5,6 +5,7 @@ import { billSpending, sumBy, amountFor, overPlan, perPerson } from '../js/lib/s
 import { parse, fmt, toInput } from '../js/lib/money.js';
 import { parseLocation } from '../js/lib/mapLinks.js';
 import { CURRENCIES, guessCurrency } from '../js/lib/currency.js';
+import { settleSummary } from '../js/lib/summary.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -233,6 +234,32 @@ test('mapLinks.parseLocation', () => {
   assert.equal(parseLocation('Eiffel Tower'), null);
   assert.equal(parseLocation('999, 999'), null);
   assert.equal(parseLocation(''), null);
+});
+
+test('summary: transfers, each share, then the link', () => {
+  const text = settleSummary({
+    tripName: 'Goa',
+    transfers: [{ from: 'Jack', to: 'Vineet', amount: '₹1,700.00' }, { from: 'Sam', to: 'Vineet', amount: '₹300.00' }],
+    shares: [{ name: 'Vineet', amount: '₹1,200.00' }, { name: 'Jack', amount: '₹1,700.00' }],
+    link: 'https://example.test/#/t/abc/itinerary?k=1',
+  });
+  assert.equal(text, [
+    'Goa: who pays whom',
+    'Jack pays Vineet ₹1,700.00',
+    'Sam pays Vineet ₹300.00',
+    '',
+    'Each person’s share of the bills',
+    'Vineet: ₹1,200.00',
+    'Jack: ₹1,700.00',
+    '',
+    'Open the trip: https://example.test/#/t/abc/itinerary?k=1',
+  ].join('\n'));
+});
+
+test('summary: settled, and optional parts left out', () => {
+  assert.equal(settleSummary({ tripName: '', transfers: [], shares: [], link: '' }), 'Trip: who pays whom\nEveryone is settled up.');
+  const t = settleSummary({ tripName: 'X', transfers: [], shares: [{ name: 'A', amount: '$1.00' }] });
+  assert.equal(t, 'X: who pays whom\nEveryone is settled up.\n\nEach person’s share of the bills\nA: $1.00');
 });
 
 test('currency: guess from the time zone first, then the locale, else USD', () => {

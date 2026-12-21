@@ -9,6 +9,9 @@ import { fmtDay, todayISO } from '../lib/dates.js';
 import { computeBill, balances, settle } from '../lib/split.js';
 import { go, tripPath } from '../router.js';
 import { CATEGORIES, catLabel, safeCat } from '../lib/cats.js';
+import { settleSummary } from '../lib/summary.js';
+import { shareText, hasShareSheet } from '../share.js';
+import { shareLink } from '../router.js';
 
 let editing = null;
 let pendingFocus = null;
@@ -72,7 +75,17 @@ function listView() {
           : h('div', { class: 'empty' }, 'Balances appear once you add a bill.')),
 
       bills.length ? h('div', null,
-        h('div', { class: 'section-head' }, h('h2', null, 'Settle up')),
+        h('div', { class: 'section-head' },
+          h('h2', null, 'Settle up'),
+          h('button', {
+            type: 'button', class: 'btn sm', title: 'Who pays whom, as text for the group chat',
+            onClick: () => shareText(settleSummary({
+              tripName: store.state.trip?.name,
+              transfers: transfers.map((t) => ({ from: nameOf(t.from), to: nameOf(t.to), amount: fmt(t.amount, cur) })),
+              shares: people.filter((t) => owed[t.id] > 0).map((t) => ({ name: t.name, amount: fmt(owed[t.id], cur) })),
+              link: shareLink(store.state.tripId, store.state.code),
+            }), 'Summary copied. Paste it into the group chat.'),
+          }, icon(hasShareSheet() ? 'link' : 'copy'), hasShareSheet() ? 'Share summary' : 'Copy summary')),
         transfers.length
           ? h('div', { class: 'list' }, transfers.map((t) => h('div', { class: 'transfer' },
             h('span', null, h('span', { class: 'dot-sw', style: { '--swatch': swatchOf(t.from) } }), h('strong', null, nameOf(t.from))),
