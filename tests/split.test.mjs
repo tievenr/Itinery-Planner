@@ -1,7 +1,7 @@
 // Run with: node tests/split.test.mjs
 import assert from 'node:assert/strict';
 import { allocate, splitEven, computeBill, balances, settle } from '../js/lib/split.js';
-import { billSpending, sumBy, amountFor, perPerson } from '../js/lib/spend.js';
+import { billSpending, sumBy, amountFor, overPlan, perPerson } from '../js/lib/spend.js';
 import { parse, fmt, toInput } from '../js/lib/money.js';
 import { parseLocation } from '../js/lib/mapLinks.js';
 
@@ -180,6 +180,15 @@ test('spend: someone with no share on a bill gets nothing from it', () => {
   const e = billSpending([{ id: 'b1' }], { b1: [{ price: 1000, shared_by: [A] }] }, order);
   assert.equal(amountFor(e[0], B), 0);
   assert.deepEqual(sumBy(e, () => 'all', B), {});
+});
+
+test('spend: overPlan lists overspent categories, biggest overshoot first', () => {
+  const r = overPlan({ food: 3000, transport: 1000, stay: 5000 }, { food: 4500, transport: 900, shopping: 2500, stay: 5000 });
+  assert.deepEqual(r, [
+    { cat: 'shopping', planned: 0, spent: 2500, over: 2500 },
+    { cat: 'food', planned: 3000, spent: 4500, over: 1500 },
+  ]);
+  assert.deepEqual(overPlan({ food: 100 }, {}), []);
 });
 
 test('spend: perPerson', () => {

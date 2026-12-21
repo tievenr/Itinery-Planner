@@ -35,5 +35,15 @@ export function sumBy(entries, keyOf, personId = null) {
   return out;
 }
 
+// Categories where more was spent than planned, biggest overshoot first.
+// planned / spent: {category: amount}. A category with spending but no plan counts in full.
+export function overPlan(planned, spent) {
+  return Object.keys(spent)
+    .map((cat) => ({ cat, planned: planned[cat] || 0, spent: spent[cat] || 0 }))
+    .filter((r) => r.spent > r.planned)
+    .map((r) => ({ ...r, over: r.spent - r.planned }))
+    .sort((a, b) => b.over - a.over || a.cat.localeCompare(b.cat));
+}
+
 // One person's equal share of a group amount, to the nearest minor unit.
 export const perPerson = (amount, people) => Math.round(amount / Math.max(1, people));

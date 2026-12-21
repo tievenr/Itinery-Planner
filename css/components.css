@@ -259,6 +259,17 @@ table.t tfoot td { font-weight: 600; background: var(--surface-2); }
 .you-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .you-line .amt { margin-left: auto; font-weight: 600; }
 
+/* ---------- Budget recap ---------- */
+.over-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+/* ranked bars: one hue, value at the tip, names and values in text colours */
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; }
+.bar-name { font-size: 0.9rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar { flex: none; height: 14px; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.bar-row:hover .bar { filter: brightness(1.12); }
+.bar-val { font-size: 0.9rem; white-space: nowrap; }
+
 /* ---------- Who are you ---------- */
 .who-row { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 46px; padding: 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .who-row:hover { background: var(--surface-2); }

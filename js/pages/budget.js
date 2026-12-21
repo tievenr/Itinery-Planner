@@ -10,7 +10,7 @@ import * as store from '../store.js';
 import { fmt } from '../lib/money.js';
 import { fmtDay, todayISO } from '../lib/dates.js';
 import { CATEGORIES, catLabel, safeCat, bookingType } from '../lib/cats.js';
-import { billSpending, sumBy, perPerson } from '../lib/spend.js';
+import { billSpending, sumBy, amountFor, overPlan, perPerson } from '../lib/spend.js';
 import { tripPath } from '../router.js';
 import { openWho } from '../who.js';
 
@@ -133,7 +133,73 @@ export function render(root) {
         h('div', { class: 'section-head' }, h('h2', null, 'Budget lines')),
         s.budget_items.length
           ? h('div', { class: 'list' }, [...s.budget_items].sort((a, b) => a.category.localeCompare(b.category) || a.label.localeCompare(b.label)).map((b) => lineRow(b, days, cur)))
-          : h('div', { class: 'empty' }, 'No budget lines yet. Add a line for anything you expect to spend that isn’t in the itinerary or bookings, such as food per day.'))));
+          : h('div', { class: 'empty' }, 'No budget lines yet. Add a line for anything you expect to spend that isn’t in the itinerary or bookings, such as food per day.')),
+
+      totalSpent ? recapSection({ entries, who, mine, cur, days, dayOfDate, spentCat, totalSpent,
+        plannedCat: Object.fromEntries(CATEGORIES.map((c) => [c.value, planned(rows[c.value])])) }) : null));
+}
+
+// ---------- recap: where the money went ----------
+
+function recapSection({ entries, who, mine, cur, days, dayOfDate, spentCat, plannedCat, totalSpent }) {
+  // average per day: over the trip's days, or over the dates that have spending if the trip has no days
+  const byDate = sumBy(entries, (e) => e.bill.bill_date || '', who);
+  delete byDate[''];
+  const dates = Object.keys(byDate);
+  const dayCount = days.length || dates.length || 1;
+  const topDate = dates.sort((a, b) => byDate[b] - byDate[a] || a.localeCompare(b))[0];
+  const dayIndex = topDate ? days.findIndex((d) => d.id === dayOfDate[topDate]) : -1;
+  const over = overPlan(plannedCat, spentCat);
+
+  // biggest single expenses: shared bills, plus your own personal ones on the Me view
+  const biggest = entries
+    .filter((e) => amountFor(e, who) > 0 && (!e.bill.personal || (mine && e.bill.paid_by === who)))
+    .sort((a, b) => amountFor(b, who) - amountFor(a, who) || a.bill.title.localeCompare(b.bill.title))
+    .slice(0, 3);
+
+  const ranked = CATEGORIES.map((c) => ({ c, v: spentCat[c.value] || 0 })).filter((r) => r.v > 0).sort((a, b) => b.v - a.v);
+  const max = ranked[0].v;
+
+  return h('div', null,
+    h('div', { class: 'section-head' }, h('h2', null, 'Recap')),
+    h('div', { class: 'stack' },
+      h('div', { class: 'stats' },
+        stat(`Average per day (${dayCount} day${dayCount === 1 ? '' : 's'})`, fmt(Math.round(totalSpent / dayCount), cur)),
+        topDate ? stat(
+          `Most expensive day: ${dayIndex >= 0 ? `Day ${dayIndex + 1}, ` : ''}${fmtDay(topDate, { day: 'numeric', month: 'short' })}`,
+          fmt(byDate[topDate], cur)) : null),
+
+      h('section', { class: 'card stack-sm' },
+        h('h3', null, mine ? 'Where you went over' : 'Where the group went over'),
+        over.length
+          ? h('ul', { class: 'over-list' }, over.map((r) => h('li', null,
+            h('strong', null, catLabel(r.cat)), ': ',
+            r.planned
+              ? `${fmt(r.over, cur)} over (spent ${fmt(r.spent, cur)} of ${fmt(r.planned, cur)} planned)`
+              : `${fmt(r.spent, cur)} spent, none planned`)))
+          : h('p', { class: 'muted' }, 'Nothing is over plan so far.')),
+
+      h('section', { class: 'card stack-sm' },
+        h('h3', null, mine ? 'Where your money went' : 'Where the money went'),
+        h('div', { class: 'bars', role: 'list' }, ranked.map((r) => {
+          const pct = Math.round((r.v / totalSpent) * 100);
+          const label = `${r.c.label}: ${fmt(r.v, cur)}, ${pct}% of spending`;
+          return h('div', { class: 'bar-row', role: 'listitem', 'aria-label': label, title: label },
+            h('span', { class: 'bar-name' }, r.c.label),
+            h('span', { class: 'bar-track' },
+              h('span', { class: 'bar', style: { width: `${Math.max(1, (r.v / max) * 72)}%` } }),
+              h('span', { class: 'bar-val num' }, fmt(r.v, cur))));
+        }))),
+
+      biggest.length ? h('section', { class: 'card stack-sm' },
+        h('h3', null, mine ? 'Your biggest expenses' : 'Biggest shared bills'),
+        h('div', { class: 'list' }, biggest.map((e) => h('div', { class: `transfer cat-${safeCat(e.bill.category)}` },
+          h('span', { class: 'chip' }, h('span', { class: 'dot' }), catLabel(e.bill.category)),
+          h('span', null, e.bill.title),
+          e.bill.bill_date ? h('span', { class: 'muted small' }, fmtDay(e.bill.bill_date, { day: 'numeric', month: 'short' })) : null,
+          h('span', { class: 'spacer' }),
+          mine && !e.bill.personal ? h('span', { class: 'muted small' }, 'your share') : null,
+          h('span', { class: 'num', style: { fontWeight: 600 } }, fmt(amountFor(e, who), cur)))))) : null));
 }
 
 // ---------- personal expenses (your own only) ----------
